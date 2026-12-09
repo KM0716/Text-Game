@@ -19,3 +19,7 @@ node_modules/
 
 # Local backups
 *.bak
+
+# APK build artifacts (large binaries, not versioned)
+dist/
+*.apk
