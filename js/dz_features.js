@@ -980,11 +980,19 @@
             if (fetchBtn) fetchBtn.addEventListener('click', async function () {
                 const sl2 = $('charModelSelect');
                 if (!sl2) return;
+                const oldText = fetchBtn.textContent;
+                fetchBtn.textContent = '⏳ 拉取中…';
+                fetchBtn.disabled = true;
+                const toManual = function () {
+                    sl2.style.display = 'none';
+                    if ($('charModel')) { $('charModel').style.display = ''; $('charModel').focus(); }
+                };
                 try {
                     const c = cfg();
                     const modelsUrl = String(c.ep || '').replace(/\/chat\/completions\/?$/, '/models');
                     const base = modelsUrl.startsWith('http') ? modelsUrl : (c.ep || '').replace(/\/[^/]*$/, '/models');
                     const resp = await window._sendProxyRequest(base, null, c.key, 'GET', false);
+                    if (resp && resp.ok === false) throw new Error('HTTP ' + resp.status);
                     const d = await resp.json();
                     const ids = (d && d.data || []).map(function (m) { return m.id; }).filter(Boolean);
                     if (ids.length) {
@@ -994,8 +1002,18 @@
                         if ($('charModel')) $('charModel').style.display = 'none';
                         sl2.value = ids.indexOf(c.model) !== -1 ? c.model : ids[0];
                         charStep4._save();
+                        if (window.tst) window.tst('✅ 拉取成功：共 ' + ids.length + ' 个模型');
+                    } else {
+                        toManual();
+                        if (window.tst) window.tst('⚠ 服务商未返回模型列表，请手动输入');
                     }
-                } catch (e) {}
+                } catch (e) {
+                    toManual();
+                    if (window.tst) window.tst('❌ 拉取失败：' + ((e && e.message) ? e.message : e));
+                } finally {
+                    fetchBtn.textContent = oldText;
+                    fetchBtn.disabled = false;
+                }
             });
         },
 
