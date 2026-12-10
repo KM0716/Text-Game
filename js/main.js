@@ -6332,12 +6332,32 @@
             }
 
             // ===== Event Listeners =====
+            // 人性化：空输入点发送 → 温和提示 + 输入框轻微抖动（而不是毫无反应的静默）
+            function dzNudgeInput() {
+                try { tst('说点什么吧，幸存者 —— 空着的行动发不出去。'); } catch(_) {}
+                try {
+                    const it = $('inputText'); if (!it) return;
+                    it.classList.remove('dz-shake');
+                    void it.offsetWidth; // 强制重排以重放动画
+                    it.classList.add('dz-shake');
+                    setTimeout(() => { try { it.classList.remove('dz-shake'); } catch(_) {} }, 450);
+                    it.focus();
+                } catch(_) {}
+            }
             $('btnSend').addEventListener('click', () => {
                 try {
                     const v = getInputText();
-                    if (!v) return;
+                    if (!v) { dzNudgeInput(); return; }
                     if (busy) { tst('正在演算中，请稍候…'); return; }
                     if (idleLocked) { tst('挂机中，行动已锁定。可打开背包或面板查看信息。'); return; }
+                    // 人性化：未配置 AI 密钥（且未关闭 AI）时，直接告诉玩家去哪儿配，而不是抛一串 API 错误
+                    try {
+                        const _cf0 = cfg() || {};
+                        if (_cf0.aiEnabled !== false && !_cf0.key) {
+                            tst('还没有配置 AI 密钥 —— 点击「开局」，在向导第④步填写（密钥只存本地）');
+                            return;
+                        }
+                    } catch(_) {}
                     // Cheat code detection
                     if (v === 'worldlock') {
                         try {
@@ -6700,6 +6720,25 @@
                 }
             });
             $('btnSettings').addEventListener('click', () => {
+                // ===== 轻量渲染模式开关（App 闪退自愈入口）=====
+                try {
+                    const fx = $('setFxLite');
+                    if (fx) {
+                        if (!fx._dzWired) {
+                            fx._dzWired = true;
+                            fx.addEventListener('change', () => {
+                                try {
+                                    const lite = !!fx.checked;
+                                    try { localStorage.setItem('dz_fx', lite ? 'lite' : 'full'); } catch(_) {}
+                                    window.__dzLite = lite;
+                                    document.documentElement.classList.toggle('dz-lite', lite);
+                                    tst(lite ? '轻量渲染已开启：滤镜与噪点关闭，低配设备更稳更流畅' : '完整手绘质感已恢复');
+                                } catch(_) {}
+                            });
+                        }
+                        fx.checked = !!window.__dzLite;
+                    }
+                } catch(_) {}
                 const c = cfg();
                 const preset = c.preset || 'custom';
                 $('apiEndpointPreset').value = preset;
@@ -8954,11 +8993,42 @@ ${sumContent}
                 }
             });
             document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', function() {
+                // DZ 人性化：切走前给当前步骤打「已完成 ✓」小勾，形成进度感
+                try {
+                    const cur = document.querySelector('.tab-btn.active');
+                    if (cur && cur !== this && cur.closest('.dz-wizard-tabs')) cur.classList.add('dz-tab-done');
+                } catch(_) {}
                 document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
                 this.classList.add('active');
                 document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active'));
                 $(this.dataset.tab).classList.add('active');
+                try { syncWzStepNow(this); } catch(_) {}
             }));
+            // ===== DZ 向导分步导航：上一步/下一步（移动端长表单不必滚回顶部切页签）=====
+            function syncWzStepNow(activeBtn) {
+                const lbl = $('wzStepNow');
+                if (lbl && activeBtn) lbl.textContent = (activeBtn.textContent || '').trim();
+                const body = document.querySelector('.dz-wizard-body');
+                if (body) { try { body.scrollTop = 0; } catch(_) {} }
+                const arr = Array.prototype.slice.call(document.querySelectorAll('.dz-wizard-tabs .tab-btn'));
+                const idx = arr.indexOf(activeBtn);
+                const prev = $('btnWzPrev'), next = $('btnWzNext');
+                if (prev) prev.disabled = idx <= 0;
+                if (next) next.disabled = idx >= arr.length - 1;
+            }
+            try {
+                const wzBtns = () => Array.prototype.slice.call(document.querySelectorAll('.dz-wizard-tabs .tab-btn'));
+                const goStep = (d) => {
+                    const arr = wzBtns(); if (!arr.length) return;
+                    let cur = -1;
+                    for (let i = 0; i < arr.length; i++) { if (arr[i].classList.contains('active')) { cur = i; break; } }
+                    const t = arr[cur + d]; if (!t) return;
+                    t.click();
+                };
+                if ($('btnWzPrev')) $('btnWzPrev').addEventListener('click', () => goStep(-1));
+                if ($('btnWzNext')) $('btnWzNext').addEventListener('click', () => goStep(1));
+                syncWzStepNow(document.querySelector('.dz-wizard-tabs .tab-btn.active'));
+            } catch(_) {}
             document.addEventListener('keydown', e => {
                 if (e.key === 'Escape') {
                     document.querySelectorAll('.modal-overlay').forEach(m => {
@@ -9103,8 +9173,10 @@ ${sumContent}
                                     } catch(_) {}
                                 }, 120);
                             },
-                            skip: function() { setPct(100); setTimeout(() => { try { root.classList.add('hide'); } catch(_) {} }, 60); }
+                            skip: function() { setPct(100); setTimeout(() => { try { root.classList.add('hide'); setTimeout(() => { try { root.remove(); } catch(_) {} }, 620); } catch(_) {} }, 60); }
                         };
+                        // 人性化：加载较慢时允许点击任意处跳过（与 5.5s 兜底并行，互不冲突）
+                        try { root.addEventListener('click', () => { try { if (window._dzLoading) window._dzLoading.skip(); } catch(_) {} }); } catch(_) {}
                         // 兜底：5.5 秒还没关掉就强制隐藏，避免用户卡死（提速）
                         setTimeout(() => { try { if (window._dzLoading) window._dzLoading.fin(); } catch(_) {} }, 5500);
                     } catch(e) {
@@ -9258,7 +9330,9 @@ ${sumContent}
                 })();
                 afs(cfg().fsz);
                 // CRITICAL: Snapshot the API key from localStorage BEFORE any save-loading might interfere
-                const _savedCfgRaw = localStorage.getItem(K.CFG);
+                // （App WebView 存储被禁用时裸访问会抛异常中断初始化 → 全部 try 包裹）
+                let _savedCfgRaw = '';
+                try { _savedCfgRaw = localStorage.getItem(K.CFG); } catch(_) {}
                 let _persistedKey = '';
                 try { const _p = JSON.parse(_savedCfgRaw); if (_p && _p.key) _persistedKey = _p.key; } catch {}
                 hist = ldh();
@@ -9374,14 +9448,36 @@ ${sumContent}
                 upWelcome();
                 upui();
                 startClock();
+                // ===== DZ 人性化空态：首次进入（无任何历史）时展示可点击的示例行动 =====
+                try {
+                    const guide = $('emptyGuide');
+                    if (guide) {
+                        if (!loadedFromSave && (!Array.isArray(hist) || !hist.length)) guide.style.display = '';
+                        guide.querySelectorAll('.empty-example').forEach(b => {
+                            if (b._dzWired) return;
+                            b._dzWired = true;
+                            b.addEventListener('click', () => {
+                                try {
+                                    const it = $('inputText');
+                                    if (it) { it.textContent = b.dataset.fill || ''; it.focus(); }
+                                    try { playSfx('click'); } catch(_) {}
+                                } catch(_) {}
+                            });
+                        });
+                    }
+                } catch(_) {}
 
                 // ===== Priority: 新手教程 → API key → save → character creation =====
                 const finalCfg = cfg();
+                // 人性化：未配置密钥时，输入框占位文案直接指路
+                try { if (!finalCfg.key) { const _it = $('inputText'); if (_it) _it.setAttribute('data-placeholder', '先在向导第④步配置 AI 密钥…（点击「开局」打开向导）'); } } catch(_) {}
                 const chrData = gch();
 
                 // ===== 预判是否需要先播放新手教程（避免欢迎模态闪烁后再被隐藏）=====
                 // 用户期望流程：新手指引 → API配置 → 角色创建 → 开始游戏
-                const tutDone = localStorage.getItem('vn_tutorial');
+                // （存储不可用时视为"教程已读"，避免 launchTutorial 写 localStorage 二次抛异常）
+                let tutDone = 'done';
+                try { tutDone = localStorage.getItem('vn_tutorial'); } catch(_) {}
                 const needsTutFirst = !tutDone && !finalCfg.key && !hasCustomCharacter();
 
                 // ===== DZ 整合：无 key 时直接进入创建向导（API 配置在第④步完成；welcomeModal 已移除）=====

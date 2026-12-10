@@ -4,6 +4,74 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>代号：ZDay</title>
+    <script>
+    /* ===== 启动守卫（必须在首个样式表与渲染之前执行，防 App 闪退）=====
+       ① App WebView 可能禁用 DOM 存储：裸访问 localStorage 抛异常会让后续所有脚本中断
+         （audio.js 顶层读取失败 → 整个 IIFE 挂掉 → 界面残废）。此处探测并提供内存垫片。
+       ② 移动端/低内存设备默认进入「轻量渲染模式 dz-lite」：关闭重型 SVG 位移滤镜与全屏噪点。
+         feTurbulence/feDisplacementMap 在低端 WebView 上全屏渲染会造成渲染进程内存溢出，
+         引发原生崩溃 —— 这就是 App 版"页面加载中闪退"的主因。
+       ③ 脚本/样式资源加载失败（安装包缺文件）时给出人话提示，而不是白屏静默。 */
+    (function dzBootGuard() {
+        var storageOK = true;
+        try {
+            localStorage.getItem('__dz_probe'); sessionStorage.getItem('__dz_probe');
+        } catch (e) { storageOK = false; }
+        window.__dzStorageOK = storageOK;
+        if (!storageOK) {
+            (function installMemShim() {
+                function makeShim() {
+                    var mem = {};
+                    return {
+                        getItem: function(k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+                        setItem: function(k, v) { mem[k] = String(v); },
+                        removeItem: function(k) { delete mem[k]; },
+                        key: function(i) { return Object.keys(mem)[i] || null; },
+                        get length() { return Object.keys(mem).length; },
+                        clear: function() { mem = {}; }
+                    };
+                }
+                try { Object.defineProperty(window, 'localStorage', { value: makeShim(), configurable: true }); } catch (_) {}
+                try { Object.defineProperty(window, 'sessionStorage', { value: makeShim(), configurable: true }); } catch (_) {}
+            })();
+        }
+        // 轻量渲染模式判定（用户可在 设置 → 显示与性能 中手动切换，localStorage['dz_fx']）
+        var fx = null;
+        try { fx = localStorage.getItem('dz_fx'); } catch (_) {}
+        var lite = false;
+        if (fx === 'lite') { lite = true; }
+        else if (fx !== 'full') {
+            try {
+                var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+                var vw = window.innerWidth || 9999, vh = window.innerHeight || 9999;
+                var sw = (window.screen && window.screen.width) || 9999;
+                var sh = (window.screen && window.screen.height) || 9999;
+                var mobile = (coarse && (Math.min(vw, vh) <= 1024 || Math.min(sw, sh) <= 900)) || Math.min(vw, vh) <= 700;
+                var lowMem = navigator.deviceMemory && navigator.deviceMemory <= 2;
+                lite = mobile || !!lowMem;
+            } catch (_) {}
+        }
+        window.__dzLite = lite;
+        if (lite) { try { document.documentElement.classList.add('dz-lite'); } catch (_) {} }
+        // 资源加载失败兜底（捕获阶段才能拿到 script/link 的 error 事件）
+        window.addEventListener('error', function(e) {
+            try {
+                var t = e.target && e.target.tagName;
+                if (t !== 'SCRIPT' && t !== 'LINK') return;
+                var show = function() {
+                    if (!document.body) { setTimeout(show, 300); return; }
+                    if (document.getElementById('dzResFail')) return;
+                    var d = document.createElement('div');
+                    d.id = 'dzResFail';
+                    d.style.cssText = 'position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:99999;max-width:88%;padding:12px 18px;background:#5b2a16;color:#ffe9c9;border:2px dashed #d9a05b;border-radius:8px;font-size:13px;line-height:1.7;box-shadow:0 4px 16px rgba(0,0,0,.4);text-align:center;';
+                    d.textContent = '部分资源加载失败（' + ((e.target && (e.target.src || e.target.href)) || '未知文件') + '）。App 版请检查安装包是否完整，浏览器版请刷新重试。';
+                    document.body.appendChild(d);
+                };
+                show();
+            } catch (_) {}
+        }, true);
+    })();
+    </script>
     <link rel="stylesheet" href="css/style.css">
     <style>
       /* ======== 末日风加载界面（首屏内联，立即生效不等待外链） ======== */
@@ -117,6 +185,18 @@
         to   { opacity:1; transform: translateY(0); }
       }
       #dzLoading .ld-note p { animation: none; }
+      /* ===== 轻量模式（dz-lite）：禁用加载屏全部 SVG 位移滤镜与全屏噪点 =====
+         这些滤镜（feTurbulence + feDisplacementMap 同时作用在多个大元素上）
+         是低端 WebView 加载期渲染进程 OOM → App 闪退 的主因 */
+      html.dz-lite #dzLoading::before { display: none; }
+      html.dz-lite #dzLoading .ld-title,
+      html.dz-lite #dzLoading .ld-sub,
+      html.dz-lite #dzLoading .ld-tape,
+      html.dz-lite #dzLoading .ld-barFill,
+      html.dz-lite #dzLoading .ld-note { filter: none !important; }
+      html.dz-lite #dzLoading .ld-line path { filter: none !important; }
+      html.dz-lite #dzLoading .ld-barBox { box-shadow: 2px 2px 0 rgba(40,25,8,.22); }
+      html.dz-lite #dzLoading .ld-tip::after { content: "（点 击 任 意 处 跳 过）"; display: block; margin-top: 6px; opacity: .75; }
     </style>
 </head>
 <body>
@@ -296,6 +376,13 @@
             <div class="chat-empty" id="chatEmpty">
                 <div class="empty-mark"></div>
                 <div id="welcomeText" style="font-size:0.82rem;">加载中...</div>
+                <!-- 人性化空态：首次进入（无任何历史）时展示可点击的示例行动 -->
+                <div class="empty-guide" id="emptyGuide" style="display:none;">
+                    <p class="empty-guide-title">— 你可以这样开始 —</p>
+                    <button class="empty-example" data-fill="观察周围环境">👀 观察周围环境</button>
+                    <button class="empty-example" data-fill="搜索附近的避难所">🏚 搜索附近的避难所</button>
+                    <button class="empty-example" data-fill="翻找背包，清点现有物资">🎒 翻找背包，清点物资</button>
+                </div>
             </div>
         </div>
         <div class="input-area" id="inputArea">
@@ -363,7 +450,7 @@
     <!-- Achievements Panel -->
     <div class="modal-overlay" id="achievementsModal" style="display:none;">
         <div class="modal-panel" style="max-width:420px;">
-            <button class="modal-close" id="modalCloseAchievements">x</button>
+            <button class="modal-close" id="modalCloseAchievements" aria-label="关闭">×</button>
             <h3>成就系统</h3>
             <div id="achievementsList" style="display:flex;flex-direction:column;gap:6px;max-height:400px;overflow-y:auto;"></div>
         </div>
@@ -372,7 +459,7 @@
     <!-- Events Panel -->
     <div class="modal-overlay" id="eventsModal" style="display:none;">
         <div class="modal-panel" style="max-width:420px;">
-            <button class="modal-close" id="modalCloseEvents">x</button>
+            <button class="modal-close" id="modalCloseEvents" aria-label="关闭">×</button>
             <h3>突发事件记录</h3>
             <div id="eventsList" style="display:flex;flex-direction:column;gap:6px;max-height:400px;overflow-y:auto;"></div>
         </div>
@@ -381,7 +468,7 @@
     <!-- Codex/NPC Encyclopedia Panel -->
     <div class="modal-overlay" id="codexModal" style="display:none;">
         <div class="modal-panel" style="max-width:560px;">
-            <button class="modal-close" id="modalCloseCodex">x</button>
+            <button class="modal-close" id="modalCloseCodex" aria-label="关闭">×</button>
             <h3>幸存者图鉴</h3>
             <div class="codex-filters" id="codexFilters" style="margin-bottom:8px;"></div>
             <div id="codexList" style="display:flex;flex-direction:column;gap:6px;max-height:500px;overflow-y:auto;"></div>
@@ -404,7 +491,7 @@
                 <div class="dz-wizard-title"><span class="logo-mark"></span> 创建你的角色与世界</div>
                 <div class="dz-wizard-sub">依次完成四个步骤 · 所有配置自动保存在本地 · 随时可在开局界面重新调整</div>
             </div>
-            <button class="modal-close" id="modalCloseChar" title="返回游戏">x</button>
+            <button class="modal-close" id="modalCloseChar" title="返回游戏" aria-label="关闭">×</button>
         </div>
         <div class="tab-row dz-wizard-tabs">
             <button class="tab-btn active" data-tab="tab-world">① 世界设定</button>
@@ -621,6 +708,11 @@
         </div>
         </div><!-- /dz-wizard-body -->
         <div class="dz-wizard-foot">
+        <div class="dz-wizard-nav" aria-label="向导分步导航">
+            <button type="button" class="btn-modal" id="btnWzPrev">‹ 上一步</button>
+            <span class="dz-wizard-stepnow" id="wzStepNow">① 世界设定</span>
+            <button type="button" class="btn-modal" id="btnWzNext">下一步 ›</button>
+        </div>
         <div class="btn-row">
             <input type="file" id="importCharacterFile" accept=".json,application/json" style="display:none;">
             <button class="btn-modal" id="btnImportCharacter">📥 导入角色设定</button>
@@ -632,7 +724,11 @@
     </div></div>
 
     <!-- Settings Modal -->
-    <div class="modal-overlay" id="settingsModal" style="display:none;"><div class="modal-panel"><button class="modal-close" id="modalCloseSettings">x</button><h3>设置</h3>
+    <div class="modal-overlay" id="settingsModal" style="display:none;"><div class="modal-panel"><button class="modal-close" id="modalCloseSettings" aria-label="关闭">×</button><h3>设置</h3>
+        <div class="setting-group">
+            <h4>显示与性能</h4>
+            <label class="dz-switch-row"><input type="checkbox" id="setFxLite"><span class="dz-switch-body"><strong>轻量渲染模式</strong><small>关闭手绘滤镜、全屏噪点与混合模式。手机发烫、卡顿或 App 打开页面闪退时建议开启；高性能设备可关闭以获得完整手绘质感。</small></span></label>
+        </div>
         <div class="setting-group">
             <h4>API 配置</h4>
             <label>服务商预设</label>
@@ -799,7 +895,7 @@
     </div></div>
 
     <!-- Backpack Modal -->
-    <div class="modal-overlay" id="backpackModal" style="display:none;"><div class="modal-panel backpack-modal"><button class="modal-close" id="modalCloseBackpack">x</button><h3>背包 <span id="bpViewTitle" style="font-size:0.7rem;color:var(--ink-soft);font-weight:normal;">（分类视图）</span></h3>
+    <div class="modal-overlay" id="backpackModal" style="display:none;"><div class="modal-panel backpack-modal"><button class="modal-close" id="modalCloseBackpack" aria-label="关闭">×</button><h3>背包 <span id="bpViewTitle" style="font-size:0.7rem;color:var(--ink-soft);font-weight:normal;">（分类视图）</span></h3>
         <div style="display:flex;gap:8px;margin-bottom:8px;">
             <button class="btn-header" id="bpViewCat" style="flex:1;background:var(--grid-cell-bg);border:1.5px solid var(--accent);">分类</button>
             <button class="btn-header" id="bpViewAll" style="flex:1;">总览</button>
@@ -821,7 +917,7 @@
     </div></div>
 
     <!-- Equipment Modal -->
-    <div class="modal-overlay" id="equipmentModal" style="display:none;"><div class="modal-panel" style="max-width:540px;"><button class="modal-close" id="modalCloseEquipment">x</button><h3 style="display:flex;align-items:center;gap:8px;"><span style="font-size:1.2rem;">🎽</span> 装备 <span style="font-size:0.72rem;color:var(--ink-soft);font-weight:normal;" id="equipStatusText"></span></h3>
+    <div class="modal-overlay" id="equipmentModal" style="display:none;"><div class="modal-panel" style="max-width:540px;"><button class="modal-close" id="modalCloseEquipment" aria-label="关闭">×</button><h3 style="display:flex;align-items:center;gap:8px;"><span style="font-size:1.2rem;">🎽</span> 装备 <span style="font-size:0.72rem;color:var(--ink-soft);font-weight:normal;" id="equipStatusText"></span></h3>
         <div id="equipSlots" class="equip-slots"></div>
         <div id="equipDetailContainer"></div>
         <div id="equipAbilitySection" style="display:none;margin-top:10px;border-top:1px dashed var(--divider);padding-top:10px;">
@@ -832,11 +928,11 @@
     </div></div>
 
     <!-- Save/Load Modals (save modal 合并存档与读档功能) -->
-    <div class="modal-overlay" id="saveModal" style="display:none;"><div class="modal-panel"><button class="modal-close" id="modalCloseSave">x</button><h3>存档 / 读档</h3><div id="saveSlots"></div><div class="btn-row"><button class="btn-modal primary" id="btnAutoSave">快速存档</button><button class="btn-modal" id="btnExportBackup">导出备份</button><button class="btn-modal" id="btnImportBackup">导入备份</button></div></div></div>
+    <div class="modal-overlay" id="saveModal" style="display:none;"><div class="modal-panel"><button class="modal-close" id="modalCloseSave" aria-label="关闭">×</button><h3>存档 / 读档</h3><div id="saveSlots"></div><div class="btn-row"><button class="btn-modal primary" id="btnAutoSave">快速存档</button><button class="btn-modal" id="btnExportBackup">导出备份</button><button class="btn-modal" id="btnImportBackup">导入备份</button></div></div></div>
     
 
     <!-- Prompt Help Modal -->
-    <div class="modal-overlay" id="promptHelpModal" style="display:none;"><div class="modal-panel" style="max-width:420px;"><button class="modal-close" id="modalClosePromptHelp">x</button><h3>Prompt 变量说明</h3>
+    <div class="modal-overlay" id="promptHelpModal" style="display:none;"><div class="modal-panel" style="max-width:420px;"><button class="modal-close" id="modalClosePromptHelp" aria-label="关闭">×</button><h3>Prompt 变量说明</h3>
         <div style="font-size:0.66rem;line-height:1.8;color:var(--text-secondary);">
             <p><strong>{{dn}}</strong> — 灾难名称</p>
             <p><strong>{{days}}</strong> — 爆发天数</p>
@@ -900,7 +996,7 @@
 
     <!-- Sandbox Modal -->
     <div class="modal-overlay" id="sandboxModal" style="display:none;"><div class="modal-panel" style="max-width:640px;">
-        <button class="modal-close" id="modalCloseSandbox">x</button><h3>沙盒参数配置</h3>
+        <button class="modal-close" id="modalCloseSandbox" aria-label="关闭">×</button><h3>沙盒参数配置</h3>
         <p class="field-hint" style="text-align:center;margin-bottom:6px;">修改以下参数可自定义游戏世界的核心规则。点击分组标题可折叠/展开。</p>
         <div id="sandboxContainer"></div>
         <hr style="border:none;border-top:1px dashed var(--divider);margin:8px 0;">
@@ -953,7 +1049,7 @@
 
     <!-- ===== DZ：世界书（设定·参考词条） ===== -->
     <div class="modal-overlay" id="worldbookModal" style="display:none;"><div class="modal-panel" style="max-width:620px;">
-        <button class="modal-close" id="modalCloseWorldbook">x</button><h3>📚 世界书 · 设定与参考</h3>
+        <button class="modal-close" id="modalCloseWorldbook" aria-label="关闭">×</button><h3>📚 世界书 · 设定与参考</h3>
         <p class="field-hint" style="margin-bottom:8px;">词条按<strong>触发关键词</strong>扫描最近对话：命中时自动作为「世界书 · 参考」注入 AI 上下文，未命中不占 Token。创建角色时的世界/角色设定会自动生成词条，可自由增删改。</p>
         <div id="worldbookContainer" style="max-height:430px;overflow-y:auto;"></div>
         <hr style="border:none;border-top:1px dashed var(--divider);margin:8px 0;">
@@ -969,7 +1065,7 @@
 
     <!-- ===== DZ：叙事与阅读设置 ===== -->
     <div class="modal-overlay" id="narrativeModal" style="display:none;"><div class="modal-panel" style="max-width:520px;">
-        <button class="modal-close" id="modalCloseNarrative">x</button><h3>🖋️ 叙事与阅读</h3>
+        <button class="modal-close" id="modalCloseNarrative" aria-label="关闭">×</button><h3>🖋️ 叙事与阅读</h3>
         <div class="setting-group">
             <h4>字号</h4>
             <div class="dz-slider-row">
@@ -1010,7 +1106,7 @@
 
     <!-- ===== DZ：记忆档案查看器 ===== -->
     <div class="modal-overlay" id="memoryModal" style="display:none;"><div class="modal-panel" style="max-width:620px;">
-        <button class="modal-close" id="modalCloseMemory">x</button><h3>🧠 记忆档案</h3>
+        <button class="modal-close" id="modalCloseMemory" aria-label="关闭">×</button><h3>🧠 记忆档案</h3>
         <div id="dzMemoryStatsBar" class="field-hint" style="margin-bottom:6px;">—</div>
         <div id="dzMemoryContent" style="max-height:460px;overflow-y:auto;"></div>
         <div class="btn-row" style="margin-top:8px;">
@@ -1029,7 +1125,7 @@
 
     <!-- ===== DZ：剧情档案（时间轴回放 / 书签 / 剧本导出） ===== -->
     <div class="modal-overlay" id="archiveModal" style="display:none;"><div class="modal-panel" style="max-width:680px;">
-        <button class="modal-close" id="modalCloseArchive">x</button><h3>📖 剧情档案</h3>
+        <button class="modal-close" id="modalCloseArchive" aria-label="关闭">×</button><h3>📖 剧情档案</h3>
         <div class="dz-archive-tabs" style="display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap;">
             <button class="btn-modal dz-archive-tab active" data-atab="timeline">🕰 时间轴</button>
             <button class="btn-modal dz-archive-tab" data-atab="bookmarks">🔖 书签</button>
@@ -1042,25 +1138,25 @@
 
     <!-- ===== DZ：骰子检定（明骰 / 暗骰） ===== -->
     <div class="modal-overlay" id="diceModal" style="display:none;"><div class="modal-panel" style="max-width:520px;">
-        <button class="modal-close" id="modalCloseDice">x</button><h3>🎲 骰子检定</h3>
+        <button class="modal-close" id="modalCloseDice" aria-label="关闭">×</button><h3>🎲 骰子检定</h3>
         <div id="dzDiceContent" style="max-height:500px;overflow-y:auto;"></div>
     </div></div>
 
     <!-- ===== DZ：回合撤回（整轮撤回 / 清理指定轮次 / 变更日志） ===== -->
     <div class="modal-overlay" id="snapshotModal" style="display:none;"><div class="modal-panel" style="max-width:640px;">
-        <button class="modal-close" id="modalCloseSnapshot">x</button><h3>⏪ 回合撤回</h3>
+        <button class="modal-close" id="modalCloseSnapshot" aria-label="关闭">×</button><h3>⏪ 回合撤回</h3>
         <div id="dzSnapshotContent" style="max-height:520px;overflow-y:auto;"></div>
     </div></div>
 
     <!-- ===== DZ：记忆诊断与补录 ===== -->
     <div class="modal-overlay" id="memBackfillModal" style="display:none;"><div class="modal-panel" style="max-width:560px;">
-        <button class="modal-close" id="modalCloseMemBackfill">x</button><h3>🧪 记忆诊断与补录</h3>
+        <button class="modal-close" id="modalCloseMemBackfill" aria-label="关闭">×</button><h3>🧪 记忆诊断与补录</h3>
         <div id="dzMemBfBody" style="max-height:520px;overflow-y:auto;"></div>
     </div></div>
 
     <!-- ===== DZ：变更日志（撤回/清理/补录/重建操作流水） ===== -->
     <div class="modal-overlay" id="opLogModal" style="display:none;"><div class="modal-panel" style="max-width:560px;">
-        <button class="modal-close" id="modalCloseOpLog">x</button><h3>📜 变更日志</h3>
+        <button class="modal-close" id="modalCloseOpLog" aria-label="关闭">×</button><h3>📜 变更日志</h3>
         <div id="dzOpLogContent" style="max-height:440px;overflow-y:auto;"></div>
     </div></div>
 

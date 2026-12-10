@@ -37,8 +37,10 @@ try {
     if (localStorage.getItem('vn_sfx') === null) localStorage.setItem('vn_sfx', '1');
     if (localStorage.getItem('vn_bgm') === null) localStorage.setItem('vn_bgm', '1');
 } catch(_) {}
-let sfxEnabled = localStorage.getItem('vn_sfx') !== '0';
-let sfxVolume = parseFloat(localStorage.getItem('vn_sfx_vol') || '0.6');
+// 存储读取全部 try 包裹：App WebView 若禁用 DOM 存储，裸访问抛异常会中断整个 audio.js
+let sfxEnabled = true, sfxVolume = 0.6;
+try { sfxEnabled = localStorage.getItem('vn_sfx') !== '0'; } catch(_) {}
+try { const _vol = parseFloat(localStorage.getItem('vn_sfx_vol') || '0.6'); if (isFinite(_vol)) sfxVolume = _vol; } catch(_) {}
 // 首次页面用户交互后，如果 BGM.enabled=true 但还没在播放，立即启动（绕开浏览器自动播放拦截的"用户手势上下文"技巧）
 (function hookFirstGestureForBgm() {
     const fire = () => {
@@ -75,7 +77,8 @@ function ensureAudio() {
 }
 
 function playTone(freq, dur, type, vol) {
-    let enabled = localStorage.getItem('vn_sfx');
+    let enabled = '1';
+    try { enabled = localStorage.getItem('vn_sfx'); } catch(_) {}
     if (enabled === null) enabled = '1';
     if (enabled === '0') return;
     const ctx = ensureAudio(); if (!ctx) return;
@@ -141,7 +144,8 @@ const SE_FILES = {
 };
 
 function playSfx(type) {
-    let enabled = localStorage.getItem('vn_sfx');
+    let enabled = '1';
+    try { enabled = localStorage.getItem('vn_sfx'); } catch(_) {}
     if (enabled === null) enabled = '1';
     if (enabled === '0') return;
     const sePath = SE_FILES[type];
@@ -149,7 +153,7 @@ function playSfx(type) {
         try {
             const audio = new Audio(sePath);
             audio.preload = 'auto';
-            audio.volume = parseFloat(localStorage.getItem('vn_sfx_vol') || '0.6');
+            audio.volume = (function() { try { const v = parseFloat(localStorage.getItem('vn_sfx_vol') || '0.6'); return isFinite(v) ? v : 0.6; } catch(_) { return 0.6; } })();
             audio.playbackRate = 1;
             const p = audio.play();
             if (p && p.catch) p.catch(() => { playToneSfx(type); });
@@ -161,7 +165,8 @@ function playSfx(type) {
 }
 
 function playToneSfx(type) {
-    let enabled = localStorage.getItem('vn_sfx');
+    let enabled = '1';
+    try { enabled = localStorage.getItem('vn_sfx'); } catch(_) {}
     if (enabled === null) enabled = '1';
     if (enabled === '0') return;
     switch(type) {
@@ -193,8 +198,8 @@ function playToneSfx(type) {
 
 // ---------- BGM System ----------
 const BGM = {
-    enabled: localStorage.getItem('vn_bgm') !== '0',
-    volume: parseFloat(localStorage.getItem('vn_bgm_vol') || '0.45'),
+    enabled: (function() { try { return localStorage.getItem('vn_bgm') !== '0'; } catch(_) { return true; } })(),
+    volume: (function() { try { const v = parseFloat(localStorage.getItem('vn_bgm_vol') || '0.45'); return isFinite(v) ? v : 0.45; } catch(_) { return 0.45; } })(),
     current: null,
     audio: null,
     tracks: {
@@ -709,14 +714,14 @@ function launchTutorial(onComplete) {
         { icon: '🤖', title: '开始你的旅程', content: '所有叙事由 AI 驱动，你的选择影响故事走向。尽量描述具体行动，获得更真实的体验。祝好运，幸存者！' }
     ];
     showTutorialStep(steps, 0, () => {
-        localStorage.setItem('vn_tutorial', 'done');
+        try { localStorage.setItem('vn_tutorial', 'done'); } catch(_) {}
         if (typeof onComplete === 'function') try { onComplete(); } catch {}
     });
 }
 
 function toggleSfx() {
     sfxEnabled = !sfxEnabled;
-    localStorage.setItem('vn_sfx', sfxEnabled ? '1' : '0');
+    try { localStorage.setItem('vn_sfx', sfxEnabled ? '1' : '0'); } catch(_) {}
     tst(sfxEnabled ? '音效已开启' : '音效已关闭');
     if (sfxEnabled) playSfx('click');
 }

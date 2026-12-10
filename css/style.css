@@ -1382,7 +1382,7 @@
             letter-spacing: 1px;
             font-family: var(--font-main);
             font-weight: 500;
-            animation: vn-system-enter 0.4s ease, vn-system-wobble 6s ease-in-out 0.4s infinite;
+            animation: vn-system-enter 0.4s ease, vn-system-wobble 6s ease-in-out 0.4s 4;
             word-wrap: break-word;
         }
         @keyframes vn-system-enter {
@@ -3468,7 +3468,7 @@
             .status-bar { flex-wrap: wrap; gap: 3px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
             .header-actions { gap: 2px; }
             .btn-header { font-size: 0.68rem; padding: 6px 8px; min-height: 40px; min-width: 40px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-            .btn-quick { font-size: 0.74rem; padding: 7px 10px; min-height: 40px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+            .btn-quick { font-size: 0.74rem; padding: 7px 10px; min-height: 44px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
             .modal-panel { max-width: 95vw !important; max-height: 92vh; overflow-y: auto; padding: 14px 10px; }
             .side-panel { width: 88%; max-width: 340px; padding: 10px; }
             .side-panel h4 { font-size: 0.8rem; margin: 8px 0 4px; }
@@ -3588,7 +3588,7 @@
             .input-text { font-size: 0.8rem; min-height: 40px; }
             .btn-send { min-width: 48px; font-size: 0.75rem; }
             .quick-actions { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-            .btn-quick { white-space: nowrap; flex-shrink: 0; min-height: 38px; }
+            .btn-quick { white-space: nowrap; flex-shrink: 0; min-height: 44px; }
             /* 超小屏线索（仅做定位和层级，不改动纸张/按钮/头部/空提示样式，和PC端视觉保持一致） */
             .clue-sidebar { top: 56px; right: -260px; z-index: 610; }
             .clue-sidebar:not([style*="left"]):not([style*="right"]).open,
@@ -5657,4 +5657,158 @@ body[data-theme="dark"].dz-hl-dialogue .dlg { color: #7db8e8; }
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* ==========================================================================
+   v6 · App 闪退修复 + 全界面人性化打磨
+   ========================================================================== */
+
+/* ---------- ① 轻量渲染模式（dz-lite）：低端 WebView 防渲染崩溃 ----------
+   SVG feTurbulence/feDisplacementMap 滤镜在全屏/多元素同时渲染时会撑爆
+   低端 WebView 渲染进程显存 → 原生崩溃（App"页面加载中闪退"）。
+   轻量模式全站禁用 CSS 滤镜 / 背景模糊 / 混合模式，仅保留功能性灰度反馈。 */
+html.dz-lite *, html.dz-lite *::before, html.dz-lite *::after {
+    filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    mix-blend-mode: normal !important;
+}
+/* 保留轻量且带信息量的功能滤镜（锁定/禁用态） */
+html.dz-lite .achievement-item.locked { filter: grayscale(1) !important; }
+html.dz-lite .map-item.locked { filter: grayscale(0.5) !important; }
+html.dz-lite .btn-send:disabled { filter: grayscale(20%) !important; }
+html.dz-lite .dz-side-btn--accent:hover { filter: brightness(1.08) !important; }
+/* 轻量模式停掉系统便签滤镜抖动动画（CPU 大户），入场动画保留 */
+html.dz-lite .vn-system { animation: vn-system-enter 0.4s ease !important; }
+/* 加载屏：可点击跳过（两种模式一致） */
+#dzLoading { cursor: pointer; }
+#dzLoading .ld-tip::after {
+    content: "（点 击 任 意 处 跳 过）";
+    display: block;
+    margin-top: 6px;
+    opacity: 0.75;
+}
+
+/* ---------- ② 键盘可达性：焦点可见 ---------- */
+:focus-visible {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+}
+
+/* ---------- ③ 弹窗关闭按钮：更大的命中区 + 手绘回旋反馈 ---------- */
+.modal-close {
+    padding: 4px 10px;
+    min-width: 38px;
+    min-height: 38px;
+    font-size: 1.15rem;
+    font-weight: 700;
+    border-radius: 8px;
+    line-height: 1.2;
+    transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.modal-close:hover,
+.modal-close:focus-visible {
+    background: rgba(160, 64, 64, 0.09);
+    color: var(--accent);
+    transform: rotate(90deg);
+}
+@media (hover: none) {
+    .modal-close:active { background: rgba(160, 64, 64, 0.16); transform: scale(0.9); }
+}
+
+/* ---------- ④ 聊天空态：可点击的示例行动 ---------- */
+.chat-empty .empty-guide {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+}
+.chat-empty .empty-guide-title {
+    margin: 0 0 4px;
+    font-size: 0.68rem;
+    letter-spacing: 0.22em;
+    color: var(--text-muted);
+    opacity: 0.8;
+}
+.empty-example {
+    font-family: var(--font-main);
+    font-size: 0.76rem;
+    padding: 8px 16px;
+    min-height: 40px;
+    color: var(--ink-soft);
+    background: var(--paper-bg);
+    border: 1.6px dashed var(--divider);
+    border-radius: 10px 4px 9px 5px;
+    cursor: pointer;
+    transform: rotate(-0.4deg);
+    transition: all 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.empty-example:nth-child(odd) { transform: rotate(0.5deg); }
+.empty-example:hover,
+.empty-example:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: rotate(0deg) translateY(-1px);
+    background: rgba(199, 91, 58, 0.06);
+}
+.empty-example:active { transform: scale(0.97); }
+
+/* ---------- ⑤ 创建向导：分步导航 + 已完成勾 ---------- */
+.dz-wizard-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.dz-wizard-nav .btn-modal { font-size: 0.74rem; padding: 8px 16px; min-height: 38px; }
+.dz-wizard-stepnow {
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-align: center;
+    flex: 1;
+}
+.dz-wizard-tabs .tab-btn.dz-tab-done::after {
+    content: " ✓";
+    color: var(--accent);
+    font-weight: 700;
+}
+@media (max-width: 840px) {
+    .dz-wizard-nav .btn-modal { font-size: 0.72rem; padding: 8px 12px; }
+    .dz-wizard-stepnow { font-size: 0.64rem; letter-spacing: 0.1em; }
+}
+
+/* ---------- ⑥ 输入反馈：空输入轻微抖动 ---------- */
+@keyframes dzShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(3px); }
+}
+.input-row .input-text.dz-shake { animation: dzShake 0.38s ease; }
+
+/* ---------- ⑦ 发送按钮忙态：呼吸动画让"演算中"可感知 ---------- */
+.btn-send:disabled {
+    opacity: 0.45;
+    cursor: wait;
+    animation: dzBreath 1.6s ease-in-out infinite;
+}
+@keyframes dzBreath {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.75; }
+}
+html.dz-lite .btn-send:disabled { animation: none; }
+
+/* ---------- ⑧ 触屏按钮按压反馈（手绘"按下去"手感） ---------- */
+@media (hover: none) {
+    .btn-quick:active, .btn-header:active, .btn-modal:active, .dz-side-btn:active {
+        transform: scale(0.94);
+        opacity: 0.85;
+    }
 }
