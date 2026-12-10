@@ -1,0 +1,8 @@
+{
+  "name": "zday",
+  "private": true,
+  "description": "代号：ZDay —— AI 文字生存冒险（单页应用，无构建依赖）",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}
