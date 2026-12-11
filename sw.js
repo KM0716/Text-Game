@@ -4,7 +4,7 @@
  * 目标：弱网或断网时也能完成启动，减少 App WebView 因网络
  * 资源加载失败而卡在加载屏的情况。
  * ============================================================ */
-const VERSION = 'zday-v1-2026-12-11';
+const VERSION = 'zday-v1-2026-12-11-2';
 const CORE_CACHE = 'zday-core-' + VERSION;
 
 const CORE_ASSETS = [
@@ -28,6 +28,8 @@ const CORE_ASSETS = [
   './js/main.js',
   './js/dz_features.js',
   './js/app_install.js',
+  './js/app_shell.js',
+  './js/save_store.js',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-maskable-512.png',

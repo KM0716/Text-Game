@@ -743,22 +743,49 @@
                     return '当前占用：约 ' + sizeKB + 'KB\n存储项明细：' + breakdown.join(' · ');
                 } catch { return ''; }
             }
+            // localStorage 体积估算：缓存 10 秒，避免每次写入都遍历全部键值
+            let _dzStorageCharsCache = 0, _dzStorageCharsAt = 0;
+            function dzStorageChars(force) {
+                const now = Date.now();
+                if (!force && now - _dzStorageCharsAt < 10000) return _dzStorageCharsCache;
+                let total = 0;
+                try {
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const key = localStorage.key(i);
+                        total += (localStorage.getItem(key) || '').length;
+                    }
+                } catch (_) {}
+                _dzStorageCharsCache = total;
+                _dzStorageCharsAt = now;
+                return total;
+            }
             function sv(k, v) {
                 try {
-                    const json = JSON.stringify(v);
+                    let json = JSON.stringify(v);
                     // 计算当前 localStorage 使用量，超过 4MB 时主动清理
-                    let totalBytes = 0;
-                    try {
-                        for (let i = 0; i < localStorage.length; i++) {
-                            const key = localStorage.key(i);
-                            totalBytes += (localStorage.getItem(key) || '').length;
-                        }
-                    } catch {}
+                    const totalBytes = dzStorageChars(false);
                     const MAX_BYTES = 4.5 * 1024 * 1024; // 4.5MB 阈值
                     if (totalBytes > MAX_BYTES && k === K.HIS) {
                         // 紧急裁剪历史，降到 200 条
                         const trimmed = Array.isArray(v) ? v.slice(-200) : v;
                         return sv(k, trimmed);
+                    }
+                    // 存档槽接近配额时，把手动槽预览进一步压到 80 条，优先保住 auto 完整历史
+                    if (totalBytes > MAX_BYTES && k === K.SAV && v && typeof v === 'object') {
+                        try {
+                            const slim = JSON.parse(JSON.stringify(v));
+                            Object.keys(slim).forEach(sk => {
+                                const sn = slim[sk];
+                                if (!sn || sk === 'auto' || !Array.isArray(sn.hi)) return;
+                                if (sn.hi.length > 80) {
+                                    sn.hiTotal = sn.hiTotal || sn.hi.length;
+                                    sn.hi = sn.hi.slice(-80);
+                                    sn.hiCapped = true;
+                                }
+                            });
+                            v = slim;
+                            json = JSON.stringify(v);
+                        } catch (_) {}
                     }
                     // Store main copy
                     try {
@@ -814,10 +841,14 @@
                         }
                     }
                     // Update backup asynchronously
-                    setTimeout(() => {
-                        try { localStorage.setItem(k + '_bak', json); }
-                        catch (e) { console.warn('[Storage] Backup save failed:', k); }
-                    }, 50);
+                    // 大对象（历史 dz_his / 存档槽 dz_sav）不再写第二份 _bak：
+                    // auto 槽与 IndexedDB 镜像已经提供灾备，重复备份只会成倍占用 5MB 配额。
+                    if (k !== K.HIS && k !== K.SAV) {
+                        setTimeout(() => {
+                            try { localStorage.setItem(k + '_bak', json); }
+                            catch (e) { console.warn('[Storage] Backup save failed:', k); }
+                        }, 50);
+                    }
                     // 同步到 sessionStorage（仅配置键，作为隐私模式/异常清空时的兜底）
                     if (k === K.CFG) {
                         try { sessionStorage.setItem(k, json); } catch {}
@@ -1254,9 +1285,11 @@
                 return { valid, errs, recovered: rec };
             }
             function ldh() { return ld(K.HIS, []); }
+            // 独立历史键只作为启动兜底：完整历史在 auto 槽（localStorage）与 IndexedDB 镜像中。
+            // 之前这里也存 3000 条，等于把同一份历史写两遍，长局极易触顶 5MB。
+            const DZ_HIS_LOCAL_LIMIT = 600;
             function svh(h) {
-                // 最多保留最近 3000 条历史，避免 localStorage 爆容量；不再用 500 条的过小截断，保证"前面的轮次"也能保存
-                sv(K.HIS, (Array.isArray(h) ? h : []).slice(-3000));
+                sv(K.HIS, (Array.isArray(h) ? h : []).slice(-DZ_HIS_LOCAL_LIMIT));
             }
             function gclk() {
                 if (!clk) {
@@ -3812,7 +3845,9 @@
                 if (tgt && el._ft != null) { tgt.innerHTML = abold(el._ft); el._bolded = true; attachItemInfoToBoldElements(el); }
             }
 
-            let _chatFoldEnabled = true;
+            // 旧版“折叠到隐藏容器”会把节点一直留在 DOM 里，长局仍会涨内存。
+            // 默认关闭，改用 dzTrimChatDom() 真正移除最旧气泡（历史仍在 hist / 剧情档案）。
+            let _chatFoldEnabled = false;
             const CHAT_FOLD_THRESHOLD = 180;
             const CHAT_FOLD_KEEP = 120;
             function checkChatFold() {
@@ -3862,18 +3897,23 @@
                 if (!_replayingHistory) {
                     checkChatFold();
                     scb();
+                    try { dzTrimChatDom(); } catch (_) {}
                 }
                 if (spd > 0 && b.tx) {
                     const tgt = el.querySelector('.typing-target');
                     if (tgt) {
-                        tgt.innerHTML = '';
+                        tgt.textContent = '';
+                        tgt.classList.add('dz-typing');
                         let i = 0;
                         const len = b.tx.length;
                         let lastTs = 0;
                         let acc = 0;
                         // 使用 requestAnimationFrame 批量推进字符，大幅减少 setTimeout 调度和 innerHTML 重写
                         const step = (ts) => {
+                            // 气泡已被 DOM 裁剪（长局）时停止打字循环，避免继续操作游离节点
+                            if (!tgt.isConnected) return;
                             if (i >= len) {
+                                tgt.classList.remove('dz-typing');
                                 tgt.innerHTML = abold(b.tx);
                                 el._bolded = true;
                                 attachItemInfoToBoldElements(el);
@@ -3889,12 +3929,17 @@
                                 acc -= stepChars * spd;
                                 i = Math.min(len, i + stepChars);
                                 if (i < len) {
-                                    tgt.innerHTML = esc(b.tx.substring(0, i)) + '<span class="cursor-blink"></span>';
-                                    scb();
+                                    // 打字阶段用 textContent：避免每帧重新转义 + 解析 HTML
+                                    tgt.textContent = b.tx.substring(0, i);
+                                    if (!tgt._dzLastScroll || ts - tgt._dzLastScroll > 90) {
+                                        tgt._dzLastScroll = ts;
+                                        scb();
+                                    }
                                 }
                             }
                             if (i < len) requestAnimationFrame(step);
                             else {
+                                tgt.classList.remove('dz-typing');
                                 tgt.innerHTML = abold(b.tx);
                                 el._bolded = true;
                                 attachItemInfoToBoldElements(el);
@@ -4088,30 +4133,130 @@
                 return ['观察周围环境', '检查随身装备', '原地警戒片刻'];
             }
 
+            // ===== 存档槽优化：localStorage 只保留最近 200 条预览，完整历史镜像到 IndexedDB =====
+            // 说明：历史 3000 条 × 自动槽/手动槽/备份会迅速吃满 5MB；槽位预览 + 索引库
+            //      既能避免裁剪丢剧情，也能显著降低每回合写入量。
+            const DZ_SLOT_HISTORY_PREVIEW = 200;
+            function dzCleanCfgForSave() {
+                const curCfg = cfg() || {};
+                const cleanCfg = {};
+                Object.keys(curCfg).forEach(k => {
+                    const v = curCfg[k];
+                    if (v === '' || v === null || v === undefined) return;
+                    try { cleanCfg[k] = JSON.parse(JSON.stringify(v)); } catch(_) { cleanCfg[k] = v; }
+                });
+                return cleanCfg;
+            }
+            function dzMakeSlotSnapshot(previewLimit) {
+                const full = Array.isArray(hist) ? hist : [];
+                const limit = Math.max(0, previewLimit | 0);
+                const capped = limit > 0 && full.length > limit;
+                const src = capped ? full.slice(-limit) : full;
+                const snap = {
+                    // auto 槽直接引用数组（紧接着会被 JSON.stringify，不会异步持有）；
+                    // 只有需要截断预览时才复制消息对象，避免每回合无谓分配 3000 个对象。
+                    hi: capped ? src.map(m => ({ role: m.role, content: m.content })) : full,
+                    st: JSON.parse(JSON.stringify(gst())),
+                    ch: JSON.parse(JSON.stringify(gch())),
+                    clk: JSON.parse(JSON.stringify(gclk())),
+                    sbx: JSON.parse(JSON.stringify(gsbx())),
+                    cfg: dzCleanCfgForSave(),
+                    tm: Date.now()
+                };
+                if (capped) { snap.hiCapped = true; snap.hiTotal = full.length; }
+                return snap;
+            }
+            function dzPersistSlot(key, snap, mirror) {
+                const svs = gsv() || {};
+                svs[key] = snap;
+                ssv(svs);
+                if (mirror !== false && window.DZSaveStore && snap) {
+                    const fullHi = Array.isArray(hist) ? hist.slice() : [];
+                    try {
+                        window.DZSaveStore.put(key, { tm: snap.tm, hi: fullHi }).then(ok => {
+                            // 索引库写入失败：把完整历史退回 localStorage，宁可占空间也不静默丢档
+                            if (ok || !snap.hiCapped) return;
+                            try {
+                                const retry = gsv() || {};
+                                if (retry[key] && retry[key].tm === snap.tm) {
+                                    retry[key].hi = fullHi;
+                                    delete retry[key].hiCapped;
+                                    delete retry[key].hiTotal;
+                                    ssv(retry);
+                                }
+                            } catch (_) {}
+                        }).catch(() => {});
+                    } catch (_) {}
+                }
+                return svs;
+            }
+            async function dzHydrateSlot(key, sn) {
+                if (!sn || !sn.hiCapped) return sn;
+                let rec = null;
+                try { rec = await window.DZSaveStore.get(key); } catch (_) {}
+                if (rec && Array.isArray(rec.hi) && rec.hi.length >= (sn.hi ? sn.hi.length : 0)) {
+                    return Object.assign({}, sn, { hi: rec.hi, hiCapped: false, hiRestored: true });
+                }
+                try {
+                    if (typeof tst === 'function') tst('完整历史暂不可用，已载入最近 ' + ((sn.hi || []).length) + ' 条', 'warn');
+                } catch (_) {}
+                return sn;
+            }
+            // 旧版本存档迁移：把完整历史搬进 IndexedDB，localStorage 槽位只留预览
+            async function dzMigrateSaveSlots() {
+                if (!window.DZSaveStore) return;
+                try {
+                    const svs = gsv() || {};
+                    let changed = false;
+                    for (const key of Object.keys(svs)) {
+                        const sn = svs[key];
+                        if (!sn || !Array.isArray(sn.hi) || sn.hiCapped) continue;
+                        if (key === 'auto') {
+                            // auto 保持完整，同时镜像一份作为灾备
+                            window.DZSaveStore.put('auto', { tm: sn.tm, hi: sn.hi });
+                            continue;
+                        }
+                        if (sn.hi.length > DZ_SLOT_HISTORY_PREVIEW) {
+                            // 必须确认索引库写入成功，才允许裁剪 localStorage，避免迁移失败丢档
+                            const ok = await window.DZSaveStore.put(key, { tm: sn.tm, hi: sn.hi });
+                            if (!ok) continue;
+                            sn.hiTotal = sn.hi.length;
+                            sn.hi = sn.hi.slice(-DZ_SLOT_HISTORY_PREVIEW).map(m => ({ role: m.role, content: m.content }));
+                            sn.hiCapped = true;
+                            changed = true;
+                        }
+                    }
+                    if (changed) ssv(svs);
+                } catch (e) {
+                    try { console.warn('[SaveStore] 存档迁移失败', e); } catch (_) {}
+                }
+                // 清掉旧版本留下的巨型备份键，释放配额
+                try {
+                    localStorage.removeItem(K.SAV + '_bak');
+                    localStorage.removeItem(K.HIS + '_bak');
+                } catch (_) {}
+            }
+
             // ===== 统一自动存档函数：每轮结束、手动校准后、退出前调用 =====
             // reason: 'turn' | 'cheat' | 'unload' — 用于调试日志
+            let _dzAutoSaveTimer = 0;
             function autoSaveAll(reason) {
+                // 回合结束后的自动存档延后 900ms 并合并：避免 AI 刚结束就同步序列化
+                // 整个存档对象造成掉帧；退出/切角色等关键时机仍然立即保存。
+                if (reason === 'turn') {
+                    try { clearTimeout(_dzAutoSaveTimer); } catch (_) {}
+                    _dzAutoSaveTimer = setTimeout(function () {
+                        try { dzAutoSaveNow('turn'); } catch (_) {}
+                    }, 900);
+                    return;
+                }
+                dzAutoSaveNow(reason);
+            }
+            function dzAutoSaveNow(reason) {
                 if (!Array.isArray(hist) || hist.length === 0) return;
                 try {
-                    const curSvs = gsv();
-                    const curCfg = cfg();
-                    // 过滤空值，防止把空 API key 写入存档覆盖已有配置
-                    const cleanCfg = {};
-                    Object.keys(curCfg).forEach(k => {
-                        const v = curCfg[k];
-                        if (v === '' || v === null || v === undefined) return;
-                        try { cleanCfg[k] = JSON.parse(JSON.stringify(v)); } catch(_) { cleanCfg[k] = v; }
-                    });
-                    curSvs['auto'] = {
-                        hi: JSON.parse(JSON.stringify(hist)),
-                        st: JSON.parse(JSON.stringify(gst())),
-                        ch: JSON.parse(JSON.stringify(gch())),
-                        clk: JSON.parse(JSON.stringify(gclk())),
-                        sbx: JSON.parse(JSON.stringify(gsbx())),
-                        cfg: cleanCfg,
-                        tm: Date.now()
-                    };
-                    ssv(curSvs);
+                    // auto 槽保持完整历史，不额外镜像 IndexedDB（避免每回合多一次 I/O）
+                    dzPersistSlot('auto', dzMakeSlotSnapshot(0), false);
                     // 同时把各子状态写入独立 localStorage 键（双重保障）
                     try { svh(hist); } catch(_) {}
                     try { sst(gst()); } catch(_) {}
@@ -4124,6 +4269,32 @@
             }
             // 暴露到 window 供外部调用
             window.autoSaveAll = autoSaveAll;
+            // 运行诊断快照：供 app_shell.js 的诊断面板读取（不修改任何状态）
+            window.__dzDiagSnapshot = function () {
+                try {
+                    const slots = gsv() || {};
+                    const slotInfo = Object.keys(slots).map(key => {
+                        const sn = slots[key] || {};
+                        const hiLen = Array.isArray(sn.hi) ? sn.hi.length : 0;
+                        return {
+                            key: key,
+                            tm: sn.tm || 0,
+                            hi: hiLen,
+                            total: sn.hiTotal || hiLen,
+                            capped: !!sn.hiCapped
+                        };
+                    });
+                    const c = cfg() || {};
+                    return {
+                        hist: Array.isArray(hist) ? hist.length : 0,
+                        storage: typeof storageReportText === 'function' ? storageReportText() : '',
+                        slots: slotInfo,
+                        cfg: { model: c.model || '', hasKey: !!c.key, theme: c.theme || '' }
+                    };
+                } catch (e) {
+                    return { error: String(e && e.message || e) };
+                }
+            };
 
             // ===== AI 生成上锁/解锁：busy 时禁用可能修改状态/数据的按钮和模态 =====
             const _AI_LOCKED_IDS = [
@@ -4847,6 +5018,43 @@
             })();
             let _dzHistoryRenderWindow = 0; // 0 = 使用默认上限；展开后递增
             let _dzScrollTopAfterRender = false; // 展开更早后回到顶部，而不是跳到底部
+
+            // ===== 运行时聊天气泡上限：长局不再无限增长 DOM =====
+            const DZ_CHAT_DOM_LIMIT = (function () {
+                try { return (window.DZ_ENV && window.DZ_ENV.lowfx) ? 180 : 360; }
+                catch (_) { return 260; }
+            })();
+            function dzTrimChatDom() {
+                const ca = $('chatArea'); if (!ca) return;
+                // 玩家正在向上翻阅历史时不裁剪，避免内容突然消失/滚动跳动
+                if (ca.scrollHeight - ca.scrollTop - ca.clientHeight > 300) return;
+                const nodes = [];
+                for (const el of ca.children) {
+                    if (el.id === 'chatEmpty') continue;
+                    if (el.classList && (el.classList.contains('dz-history-fold') || el.classList.contains('typing-indicator'))) continue;
+                    nodes.push(el);
+                }
+                if (nodes.length <= DZ_CHAT_DOM_LIMIT + 24) return;
+                const removeCount = nodes.length - DZ_CHAT_DOM_LIMIT;
+                for (let i = 0; i < removeCount; i++) {
+                    try { nodes[i].remove(); } catch (_) {}
+                }
+                let fold = ca.querySelector('.dz-history-fold');
+                if (!fold) {
+                    fold = document.createElement('div');
+                    fold.className = 'dz-history-fold';
+                    fold.innerHTML = '<span class="dz-history-fold-txt">更早的剧情已折叠以保持流畅</span>' +
+                        '<button type="button" class="dz-history-fold-btn">剧情档案</button>';
+                    const btn = fold.querySelector('button');
+                    if (btn) btn.onclick = function () {
+                        const a = document.getElementById('dzBtnArchive');
+                        if (a) { try { a.click(); } catch (_) {} }
+                        else if (typeof tst === 'function') tst('可在侧边栏打开「剧情档案」');
+                    };
+                    ca.insertBefore(fold, ca.firstChild);
+                }
+                try { scb(); } catch (_) {}
+            }
 
             function rbt() {
                 ccb();
@@ -6113,16 +6321,8 @@
 
                 // Quick save/load
                 if (/^save$/i.test(input)) {
-                    const svs = gsv();
-                    const curCfg = cfg();
-                    const cleanCfg = {};
-                    Object.keys(curCfg).forEach(k => {
-                        const v = curCfg[k];
-                        if (v === '' || v === null || v === undefined) return;
-                        cleanCfg[k] = JSON.parse(JSON.stringify(v));
-                    });
-                    svs['auto'] = { hi: JSON.parse(JSON.stringify(hist)), st: JSON.parse(JSON.stringify(gst())), ch: JSON.parse(JSON.stringify(gch())), clk: JSON.parse(JSON.stringify(gclk())), sbx: JSON.parse(JSON.stringify(gsbx())), cfg: cleanCfg, tm: Date.now() };
-                    ssv(svs); out('已快速存至 auto 槽'); return;
+                    dzPersistSlot('auto', dzMakeSlotSnapshot(0), true);
+                    out('已快速存至 auto 槽'); return;
                 }
                 const loadm = input.match(/^load\s*(s?\d|auto)?$/i);
                 if (loadm) {
@@ -8388,6 +8588,11 @@ ${sumContent}
                     const svs = gsv() || {}, sl = $('saveSlots');
                     if (!sl) return;
                     sl.innerHTML = '';
+                    const saveHint = document.createElement('div');
+                    saveHint.className = 'field-hint';
+                    saveHint.style.cssText = 'margin:6px 0 4px;font-size:0.68rem;line-height:1.7;';
+                    saveHint.textContent = '手动槽在本地只保留最近 200 条预览，完整历史保存在本机索引库；导出备份会还原全部历史。';
+                    sl.appendChild(saveHint);
                     // AUTO 存档槽（最上）
                     const autoSn = svs['auto'];
                     const autoD = document.createElement('div');
@@ -8401,15 +8606,7 @@ ${sumContent}
                     autoD.querySelector('[data-act="autosave"]').addEventListener('click', (e) => {
                         try {
                             e.stopPropagation();
-                            const curCfg = cfg() || {};
-                            const cleanCfg = {};
-                            Object.keys(curCfg).forEach(k => {
-                                const v = curCfg[k];
-                                if (v === '' || v === null || v === undefined) return;
-                                try { cleanCfg[k] = JSON.parse(JSON.stringify(v)); } catch(e2) {}
-                            });
-                            svs['auto'] = { hi: JSON.parse(JSON.stringify(hist)), st: JSON.parse(JSON.stringify(gst())), ch: JSON.parse(JSON.stringify(gch())), clk: JSON.parse(JSON.stringify(gclk())), sbx: JSON.parse(JSON.stringify(gsbx())), cfg: cleanCfg, tm: Date.now() };
-                            ssv(svs);
+                            dzPersistSlot('auto', dzMakeSlotSnapshot(0), true);
                             scf({ ...(cfg() || {}), lastSlot: 'auto' });
                             $('btnSave').click();
                             tst('已更新 AUTO 存档');
@@ -8430,7 +8627,8 @@ ${sumContent}
                                 if (!window.confirm('确定读取 AUTO 存档？当前进度将被覆盖！')) return;
                             }
                             if (typeof stopIdle === 'function') stopIdle();
-                            const r = validateSaveData(autoSn, false);
+                            const hydratedSn = await dzHydrateSlot('auto', autoSn);
+                            const r = validateSaveData(hydratedSn, false);
                             hist = (r.recovered.hi || []).slice();
                             if (typeof sst === 'function') sst(r.recovered.st);
                             if (typeof sch === 'function') sch(r.recovered.ch);
@@ -8475,15 +8673,8 @@ ${sumContent}
                         d.querySelector('[data-act="save"]').addEventListener('click', (e) => {
                             try {
                                 e.stopPropagation();
-                                const curCfg = cfg() || {};
-                                const cleanCfg = {};
-                                Object.keys(curCfg).forEach(k => {
-                                    const v = curCfg[k];
-                                    if (v === '' || v === null || v === undefined) return;
-                                    try { cleanCfg[k] = JSON.parse(JSON.stringify(v)); } catch(e2) {}
-                                });
-                                svs[k] = { hi: JSON.parse(JSON.stringify(hist)), st: JSON.parse(JSON.stringify(gst())), ch: JSON.parse(JSON.stringify(gch())), clk: JSON.parse(JSON.stringify(gclk())), sbx: JSON.parse(JSON.stringify(gsbx())), cfg: cleanCfg, tm: Date.now() };
-                                ssv(svs);
+                                // 当地存最近 200 条预览，完整历史写入 IndexedDB
+                                dzPersistSlot(k, dzMakeSlotSnapshot(DZ_SLOT_HISTORY_PREVIEW), true);
                                 const cfgs = cfg() || {};
                                 scf({ ...cfgs, lastSlot: k });
                                 $('saveModal').style.display = 'none';
@@ -8506,7 +8697,8 @@ ${sumContent}
                                     if (!window.confirm('确定读取槽' + i + '的存档？当前进度将被覆盖！')) return;
                                 }
                                 if (typeof stopIdle === 'function') stopIdle();
-                                const r = validateSaveData(sn, false);
+                                const hydratedSn = await dzHydrateSlot(k, sn);
+                                const r = validateSaveData(hydratedSn, false);
                                 hist = (r.recovered.hi || []).slice();
                                 if (typeof sst === 'function') sst(r.recovered.st);
                                 if (typeof sch === 'function') sch(r.recovered.ch);
@@ -8565,26 +8757,33 @@ ${sumContent}
                 }
             });
             $('btnAutoSave').addEventListener('click', () => {
-                const svs = gsv();
-                const curCfg = cfg();
-                const cleanCfg = {};
-                Object.keys(curCfg).forEach(k => {
-                    const v = curCfg[k];
-                    if (v === '' || v === null || v === undefined) return;
-                    cleanCfg[k] = JSON.parse(JSON.stringify(v));
-                });
-                svs['auto'] = { hi: JSON.parse(JSON.stringify(hist)), st: JSON.parse(JSON.stringify(gst())), ch: JSON.parse(JSON.stringify(gch())), clk: JSON.parse(JSON.stringify(gclk())), sbx: JSON.parse(JSON.stringify(gsbx())), cfg: cleanCfg, tm: Date.now() };
-                ssv(svs);
+                dzPersistSlot('auto', dzMakeSlotSnapshot(0), true);
                 $('saveModal').style.display = 'none';
                 tst('快速存档完成');
             });
-            $('btnExportBackup').addEventListener('click', () => {
+            $('btnExportBackup').addEventListener('click', async () => {
                 const chrData = gch();
+                // 导出前把槽位完整历史从 IndexedDB 补回来，保证备份不丢剧情
+                const slotsForExport = JSON.parse(JSON.stringify(gsv()));
+                if (window.DZSaveStore) {
+                    for (const key of Object.keys(slotsForExport)) {
+                        const sn = slotsForExport[key];
+                        if (sn && sn.hiCapped) {
+                            try {
+                                const rec = await window.DZSaveStore.get(key);
+                                if (rec && Array.isArray(rec.hi) && rec.hi.length) {
+                                    sn.hi = rec.hi;
+                                    delete sn.hiCapped;
+                                }
+                            } catch (_) {}
+                        }
+                    }
+                }
                 const data = {
                     version: 2,
                     playerName: chrData.cn || chrData.characterName || '未知',
                     exportTime: new Date().toISOString(),
-                    saveSlots: JSON.parse(JSON.stringify(gsv())),
+                    saveSlots: slotsForExport,
                     history: JSON.parse(JSON.stringify(hist)),
                     state: JSON.parse(JSON.stringify(gst())),
                     character: JSON.parse(JSON.stringify(gch())),
@@ -8624,7 +8823,24 @@ ${sumContent}
                                 if (!await sketchConfirm('⚠️ 检测到这不是当前玩家的存档！\n\n当前角色：' + curName + '\n备份角色：' + bkName + '\n\n这是来自另一个玩家/角色的存档，将完全覆盖当前进度。\n\n确定要继续导入吗？此操作不可撤销！')) return;
                             }
                             if (!await sketchConfirm('导入备份将覆盖当前所有数据，确定继续？')) return;
-                            if (d.saveSlots) ssv(d.saveSlots);
+                            if (d.saveSlots) {
+                                const slots = d.saveSlots;
+                                Object.keys(slots).forEach(key => {
+                                    const sn = slots[key];
+                                    if (!sn || !Array.isArray(sn.hi)) return;
+                                    if (key === 'auto') {
+                                        try { if (window.DZSaveStore) window.DZSaveStore.put('auto', { tm: sn.tm, hi: sn.hi }); } catch (_) {}
+                                        return;
+                                    }
+                                    if (sn.hi.length > DZ_SLOT_HISTORY_PREVIEW) {
+                                        try { if (window.DZSaveStore) window.DZSaveStore.put(key, { tm: sn.tm, hi: sn.hi }); } catch (_) {}
+                                        sn.hiTotal = sn.hi.length;
+                                        sn.hi = sn.hi.slice(-DZ_SLOT_HISTORY_PREVIEW).map(m => ({ role: m.role, content: m.content }));
+                                        sn.hiCapped = true;
+                                    }
+                                });
+                                ssv(slots);
+                            }
                             hist = r.recovered.hi.slice();
                             sst(r.recovered.st);
                             sch(r.recovered.ch);
@@ -9605,6 +9821,8 @@ ${sumContent}
                         sessionStorage.removeItem('__dz_boot_at');
                         sessionStorage.removeItem('__dz_force_safe');
                     } catch (_) {}
+                    // 启动成功后再做旧存档迁移（IndexedDB），避免与首屏渲染争抢主线程
+                    setTimeout(() => { try { dzMigrateSaveSlots(); } catch (_) {} }, 6000);
                     // 启动其实成功了：撤掉可能已弹出的救援面板，避免误挡游戏
                     try {
                         var _fp = document.getElementById('dzFatal');

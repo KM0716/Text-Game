@@ -561,6 +561,7 @@
                     <button class="dz-side-btn" data-mirror="btnSfx">🔔 音效</button>
                     <button class="dz-side-btn" data-mirror="btnBgm">🎵 音乐</button>
                     <button class="dz-side-btn" id="dzBtnInstallApp" title="下载 / 安装 App">📲 下载 App</button>
+                    <button class="dz-side-btn" id="dzBtnDiagnostics" title="运行诊断：错误日志 / 存储占用 / 环境信息">🩺 运行诊断</button>
                 </div>
             </div>
             <div class="dz-sidebar-foot">
@@ -612,6 +613,7 @@
                             </div>
                             <div class="nav-menu-row">
                                 <button class="btn-header" id="btnInstallApp" title="下载 / 安装 App">📲 下载App</button>
+                                <button class="btn-header" id="btnDiagnostics" title="运行诊断">🩺 诊断</button>
                             </div>
                         </div>
                         <div class="nav-menu-section">
@@ -1416,9 +1418,11 @@
     <script src="js/gamesystems.js"></script>
     <!-- 4. main.js：核心IIFE（沙盒配置/存档读写/状态渲染/核心hin()AI对话循环/Init初始化）
          暴露gst/gch/gsbx/ld/sv/hin/upui等给其他文件使用；API配置自动 localStorage 持久化，刷新不丢失 -->
+    <script src="js/save_store.js"></script>
     <script src="js/main.js"></script>
     <!-- 5. dz_features.js：DZ 扩展（世界书/变量官/双模型/记忆模式/阅读字号/侧边栏·分栏布局），依赖 main.js 暴露的全局 -->
     <script src="js/dz_features.js"></script>
     <script src="js/app_install.js"></script>
+    <script src="js/app_shell.js"></script>
 </body>
 </html>

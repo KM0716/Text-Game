@@ -7206,3 +7206,97 @@ body.dz-heavy-history .app-container .vn-system {
         max-height: none;
     }
 }
+
+/* ---------- 16. 打字光标（textContent 阶段用伪元素，避免每帧重建 DOM） ---------- */
+.typing-target.dz-typing::after {
+    content: '';
+    display: inline-block;
+    width: 0.46em;
+    height: 0.98em;
+    margin-left: 2px;
+    vertical-align: -0.12em;
+    background: currentColor;
+    opacity: 0.5;
+    animation: dzTypingBlink 1s steps(1) infinite;
+}
+@keyframes dzTypingBlink {
+    0%, 45% { opacity: 0.5; }
+    50%, 100% { opacity: 0; }
+}
+.dz-lowfx .typing-target.dz-typing::after {
+    animation: none;
+    opacity: 0.42;
+}
+@media (prefers-reduced-motion: reduce) {
+    .typing-target.dz-typing::after { animation: none; opacity: 0.42; }
+}
+
+/* ---------- 17. 运行诊断面板 ---------- */
+.dz-diag-panel {
+    max-width: 560px;
+    max-height: min(86vh, 760px);
+    display: flex;
+    flex-direction: column;
+}
+.dz-diag-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+    -webkit-overflow-scrolling: touch;
+}
+.dz-diag-sec { margin: 0 0 14px; }
+.dz-diag-sec h4 {
+    margin: 0 0 6px;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+}
+.dz-diag-pre {
+    margin: 0;
+    padding: 10px 12px;
+    max-height: 180px;
+    overflow: auto;
+    background: var(--bg-paper-alt, #f8f3e8);
+    border: 1px dashed var(--border-light, #c0b090);
+    border-radius: 8px;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.68rem;
+    line-height: 1.7;
+    color: var(--text-secondary, #6b5e4e);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.dz-diag-sub {
+    margin: 10px 0 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ink-soft, #6b5e4e);
+}
+.dz-diag-slots { display: flex; flex-direction: column; gap: 4px; }
+.dz-diag-slot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 6px 8px;
+    font-size: 0.68rem;
+    line-height: 1.6;
+    color: var(--text-secondary, #6b5e4e);
+    border-bottom: 1px dashed var(--divider, #d8ceb8);
+}
+.dz-diag-slot b { color: var(--accent); min-width: 42px; }
+.dz-diag-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--divider, #d8ceb8);
+}
+.dz-diag-actions .btn-modal { flex: 1; min-width: 108px; }
+.dz-diag-empty {
+    padding: 8px 2px;
+    font-size: 0.72rem;
+    color: var(--text-muted, #8c7e6e);
+}
+.dz-lowfx .dz-diag-panel { max-height: 92vh; }
