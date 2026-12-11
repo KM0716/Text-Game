@@ -1,0 +1,44 @@
+{
+  "name": "代号：ZDay — 末日生存文字冒险",
+  "short_name": "ZDay",
+  "description": "基于 AI 的末日生存文字冒险游戏：角色设定、世界沙盒、战斗探索与长期记忆。",
+  "lang": "zh-CN",
+  "id": "./game.html",
+  "start_url": "./game.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#e6d3ab",
+  "theme_color": "#8b4513",
+  "categories": ["games", "entertainment"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "继续游戏",
+      "short_name": "继续",
+      "url": "./game.html",
+      "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

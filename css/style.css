@@ -7016,3 +7016,193 @@ body #btnToggleClueSidebar:hover {
         animation: none !important;
     }
 }
+
+/* ---------- 14. 长存档启动保护 ---------- */
+.app-container .dz-history-fold {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    max-width: 92%;
+    margin: 2px auto 14px;
+    padding: 9px 14px;
+    border: 1px dashed var(--border-dashed);
+    border-radius: 10px;
+    background-color: var(--bg-paper-alt);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    line-height: 1.6;
+    text-align: center;
+}
+.dz-history-fold-btn {
+    min-height: 30px;
+    padding: 4px 13px;
+    border: 1px solid var(--border-light);
+    border-radius: 999px;
+    background-color: var(--button-bg);
+    color: var(--ink-light);
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+}
+.dz-history-fold-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background-color: var(--button-hover);
+}
+/* 长对话精简纸纹与阴影，降低滚动时的重绘成本 */
+body.dz-heavy-history .app-container .chat-area {
+    background-image: radial-gradient(120% 70% at 50% 0, rgba(255, 255, 255, 0.30), transparent 62%);
+}
+body.dz-heavy-history .app-container .vn-bubble--player,
+body.dz-heavy-history .app-container .vn-bubble--npc,
+body.dz-heavy-history .app-container .vn-choice,
+body.dz-heavy-history .app-container .vn-system {
+    box-shadow: 0 1px 2px rgba(35, 22, 8, 0.08);
+}
+/* 低性能模式：装饰性伪元素上的 SVG 滤镜也一并关闭 */
+.dz-lowfx *::before,
+.dz-lowfx *::after {
+    filter: none !important;
+}
+
+/* ---------- 15. 安装 / 下载 App ---------- */
+.dz-install-panel {
+    max-width: 460px;
+    max-height: min(86vh, 720px);
+    overflow-y: auto;
+}
+.dz-install-lead {
+    margin: 0 0 14px;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+    line-height: 1.8;
+}
+.dz-install-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 9px;
+    background-color: var(--bg-paper-alt);
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+    line-height: 1.6;
+}
+.dz-install-badge.ok {
+    border-color: rgba(74, 139, 58, 0.45);
+    background-color: rgba(74, 139, 58, 0.08);
+    color: var(--notify-add, #4a8b3a);
+    font-weight: 700;
+}
+.dz-install-badge.ready {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.dz-install-dot {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 3px rgba(139, 69, 19, 0.12);
+}
+.dz-install-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0 4px;
+}
+.dz-install-actions .dz-install-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    box-sizing: border-box;
+    text-align: center;
+    text-decoration: none;
+}
+.dz-install-apk {
+    background-color: var(--accent);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.14));
+    border-color: var(--accent);
+    color: #fffef9;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    box-shadow: 0 2px 0 rgba(50, 30, 10, 0.24), 0 8px 16px -10px var(--v2-glow);
+}
+.dz-install-apk:hover {
+    color: #fffef9;
+    filter: brightness(1.06);
+}
+.dz-install-apk-meta {
+    font-size: 0.68rem;
+    font-weight: 600;
+    opacity: 0.85;
+}
+.dz-install-guide-title {
+    margin: 16px 0 4px;
+    padding-bottom: 5px;
+    border-bottom: 1px dashed var(--v2-hair);
+    color: var(--text-muted);
+    font-family: var(--v2-sans);
+    font-size: 0.62rem;
+    letter-spacing: 0.2em;
+}
+.dz-install-steps {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+    line-height: 1.85;
+}
+.dz-install-steps li {
+    margin: 5px 0;
+}
+.dz-install-steps b {
+    color: var(--ink);
+}
+.dz-install-note {
+    margin: 14px 0 0;
+    padding-top: 10px;
+    border-top: 1px dashed var(--v2-hair);
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    line-height: 1.75;
+}
+.dz-side-btn.is-installable {
+    position: relative;
+}
+.dz-side-btn.is-installable::after {
+    content: '';
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-warn, #c4a040);
+    box-shadow: 0 0 0 2px var(--bg-paper);
+}
+[data-theme="dark"] .dz-history-fold,
+[data-theme="dark"] .dz-install-badge {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0));
+}
+@media (max-width: 840px) {
+    .app-container .dz-history-fold {
+        max-width: 96%;
+        font-size: 0.7rem;
+    }
+    .dz-install-panel {
+        max-height: none;
+    }
+}

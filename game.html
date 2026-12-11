@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>代号：ZDay</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#8b4513">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ZDay">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <script>
     /* ============================================================
      * DZ 启动安全层（App / 安卓 WebView 兼容）
@@ -32,6 +39,31 @@
       } catch (e) {}
       var lowMem = (navigator.deviceMemory || 4) <= 2;
       var lowFx = isWebView || lowMem;
+
+      /* ---------- 安全模式 ----------
+       * 触发条件：
+       *  1) URL 带 ?safe=1（启动救援面板也可一键重试）
+       *  2) 会话内被手动强制（sessionStorage.__dz_force_safe）
+       *  3) 60 秒内连续 3 次启动未成功 → 自动降级，避免反复闪退
+       * 作用：关闭高开销特效、减少 BGM 预加载、限制首屏历史回放条数。 */
+      var safeMode = false;
+      try {
+        if (/[?&]safe=1(?:&|$)/.test(String(location.search || ''))) safeMode = true;
+      } catch (e) {}
+      try {
+        if (sessionStorage.getItem('__dz_force_safe') === '1') safeMode = true;
+      } catch (e) {}
+      try {
+        var _bc = parseInt(sessionStorage.getItem('__dz_boot_count') || '0', 10) || 0;
+        var _bt = parseInt(sessionStorage.getItem('__dz_boot_at') || '0', 10) || 0;
+        if (Date.now() - _bt > 60000) _bc = 0;
+        _bc++;
+        sessionStorage.setItem('__dz_boot_count', String(_bc));
+        sessionStorage.setItem('__dz_boot_at', String(Date.now()));
+        if (_bc >= 3) safeMode = true;
+      } catch (e) {}
+      if (safeMode) lowFx = true;
+
       var chromeVer = 0;
       try {
         var cm = ua.match(/Chrome\/(\d+)/);
@@ -39,7 +71,8 @@
       } catch (e) {}
       if (isAndroid) html.className += ' dz-android';
       if (lowFx) html.className += ' dz-lowfx';
-      window.DZ_ENV = { android: isAndroid, webview: isWebView, lowfx: lowFx, chrome: chromeVer };
+      if (safeMode) html.className += ' dz-safe';
+      window.DZ_ENV = { android: isAndroid, webview: isWebView, lowfx: lowFx, safeMode: safeMode, chrome: chromeVer };
 
       /* ---------- 2. 存储兜底（内存实现，接口与 Storage 一致） ---------- */
       function makeMemStore() {
@@ -130,6 +163,9 @@
           '页面没能完成初始化。多数情况重新加载即可恢复；若反复出现，可复制错误信息反馈。' +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button id="dzFatalSafe" style="flex:1 1 100%;min-height:44px;border-radius:9px;border:1.5px solid #c9a978;' +
+          'background:rgba(201,169,120,.16);color:#f0d9a8;font-weight:800;font-size:.86rem;cursor:pointer;">' +
+          '以安全模式重试（推荐）</button>' +
           '<button id="dzFatalReload" style="flex:1;min-height:44px;border-radius:9px;border:1px solid #b99a63;' +
           'background:#c9a978;color:#241a0c;font-weight:800;font-size:.86rem;cursor:pointer;">重新加载</button>' +
           '<button id="dzFatalCopy" style="flex:1;min-height:44px;border-radius:9px;border:1px solid #6d5836;' +
@@ -140,6 +176,19 @@
             'color:#c7b590;">' + errs.replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }) + '</pre>' : '') +
           '</div>';
         (doc.body || html).appendChild(wrap);
+        var sm = doc.getElementById('dzFatalSafe');
+        if (sm) sm.onclick = function () {
+          try { sessionStorage.setItem('__dz_force_safe', '1'); } catch (e) {}
+          try {
+            var href = String(location.href || '');
+            if (!/[?&]safe=1(?:&|$)/.test(href)) {
+              href += (href.indexOf('?') >= 0 ? '&' : '?') + 'safe=1';
+            }
+            location.href = href;
+          } catch (e) {
+            try { location.reload(); } catch (e2) { location.href = location.href; }
+          }
+        };
         var r = doc.getElementById('dzFatalReload');
         if (r) r.onclick = function () { try { location.reload(); } catch (e) { location.href = location.href; } };
         var c = doc.getElementById('dzFatalCopy');
@@ -178,13 +227,24 @@
         var r = ev && ev.reason;
         remember((r && r.message) || r || 'unhandled rejection', 'promise');
       }, true);
-      /* 启动看门狗：9 秒仍未标记启动成功 → 给用户可操作面板 */
+      /* 启动看门狗：
+       *  - 7 秒：仅把跳过按钮文案改成“加载较慢”，避免正常慢启动被误判为失败
+       *  - 22 秒：仍未完成才显示救援面板（低端机/首次解压资源往往更慢） */
+      setTimeout(function () {
+        if (window.__dzBootOk) return;
+        try {
+          var skipBtn = doc.getElementById('ldSkip');
+          if (skipBtn) skipBtn.textContent = '加载较慢，正在继续…（点此跳过加载动画）';
+          var ld = doc.getElementById('dzLoading');
+          if (ld) ld.classList.add('dz-loading-slow');
+        } catch (e) {}
+      }, 7000);
       setTimeout(function () {
         if (!window.__dzBootOk) {
           try { if (window._dzLoading) window._dzLoading.fin(); } catch (e) {}
           window.__dzFatal('启动超时');
         }
-      }, 9000);
+      }, 22000);
 
       /* ---------- 4. 键盘 / 视口适配（安卓 WebView 键盘遮挡输入栏） ---------- */
       function setupViewport() {
@@ -224,6 +284,16 @@
       function onReady() {
         setupViewport();
         setupLoaderSkip();
+        // 安全模式：明确提示，避免玩家误以为画质/动效“坏了”
+        if (window.DZ_ENV && window.DZ_ENV.safeMode) {
+          setTimeout(function () {
+            try {
+              var sMsg = '已启用安全模式：关闭高开销特效并限制启动渲染，优先保证不再闪退。';
+              if (typeof window.snotify === 'function') window.snotify('warn', '安全模式', sMsg);
+              else if (typeof window.tst === 'function') window.tst(sMsg);
+            } catch (e) {}
+          }, 2600);
+        }
         // 存储不可用（App 未开启 DOM Storage / file:// 限制）时，明确告知玩家存档只在本次会话有效
         if (window.__dzStorageFallback) {
           setTimeout(function () {
@@ -490,6 +560,7 @@
                     <button class="dz-side-btn" data-mirror="btnTheme">🌓 主题</button>
                     <button class="dz-side-btn" data-mirror="btnSfx">🔔 音效</button>
                     <button class="dz-side-btn" data-mirror="btnBgm">🎵 音乐</button>
+                    <button class="dz-side-btn" id="dzBtnInstallApp" title="下载 / 安装 App">📲 下载 App</button>
                 </div>
             </div>
             <div class="dz-sidebar-foot">
@@ -538,6 +609,9 @@
                             <div class="nav-menu-row">
                                 <button class="btn-header" id="btnSfx" title="音效开关">音效</button>
                                 <button class="btn-header" id="btnBgm" title="背景音乐">音乐</button>
+                            </div>
+                            <div class="nav-menu-row">
+                                <button class="btn-header" id="btnInstallApp" title="下载 / 安装 App">📲 下载App</button>
                             </div>
                         </div>
                         <div class="nav-menu-section">
@@ -1345,5 +1419,6 @@
     <script src="js/main.js"></script>
     <!-- 5. dz_features.js：DZ 扩展（世界书/变量官/双模型/记忆模式/阅读字号/侧边栏·分栏布局），依赖 main.js 暴露的全局 -->
     <script src="js/dz_features.js"></script>
+    <script src="js/app_install.js"></script>
 </body>
 </html>

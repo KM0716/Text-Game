@@ -3857,8 +3857,12 @@
                 const ee = $('chatEmpty'); if (ee) ee.style.display = 'none';
                 const el = cbe(b);
                 $('chatArea').appendChild(el);
-                checkChatFold();
-                scb();
+                // 历史回放期间不逐条滚动/折叠检测：一次性回放 60+ 条时，
+                // 每条都触发 scrollTo 与高度测量会显著拖慢启动，低端机易卡死。
+                if (!_replayingHistory) {
+                    checkChatFold();
+                    scb();
+                }
                 if (spd > 0 && b.tx) {
                     const tgt = el.querySelector('.typing-target');
                     if (tgt) {
@@ -4828,20 +4832,75 @@
                 [...ca.children].forEach(c => { if (c.id !== 'chatEmpty') c.remove(); });
             }
 
+            // ===== App / WebView 启动保护：长存档只回放最近一段 =====
+            // 历史最多 3000 条，若一次性把上千条消息重建成 DOM，低端 WebView 极易
+            // 内存峰值过高被系统回收（表现为加载中闪退）。这里按设备能力限制首屏
+            // 回放条数，其余内容由“展开更早”按需增量加载。
+            const _DZ_HISTORY_RENDER_LIMIT = (function () {
+                try {
+                    const env = window.DZ_ENV || {};
+                    if (env.lowfx) return 60;
+                    if ((navigator.deviceMemory || 4) <= 2) return 40;
+                    const narrow = window.matchMedia && window.matchMedia('(max-width: 840px)').matches;
+                    return narrow ? 100 : 240;
+                } catch (_) { return 120; }
+            })();
+            let _dzHistoryRenderWindow = 0; // 0 = 使用默认上限；展开后递增
+            let _dzScrollTopAfterRender = false; // 展开更早后回到顶部，而不是跳到底部
+
             function rbt() {
                 ccb();
                 const ee = $('chatEmpty');
-                if (hist.length === 0) { if (ee) ee.style.display = 'flex'; return; }
+                if (hist.length === 0) {
+                    if (ee) ee.style.display = 'flex';
+                    _dzHistoryRenderWindow = 0;
+                    return;
+                }
                 if (ee) ee.style.display = 'none';
+                const ca = $('chatArea');
+                const total = hist.length;
+                const limit = _dzHistoryRenderWindow || _DZ_HISTORY_RENDER_LIMIT;
+                const from = total > limit ? total - limit : 0;
+                if (from <= 0) _dzHistoryRenderWindow = 0;
                 // Suppress state mutations and notifications during history replay
                 _replayingHistory = true;
-                hist.forEach(m => {
-                    if (m.role === 'user') apb({ ty: 'player', tx: m.content }, 0);
-                    else pai(m.content, true).forEach(b => apb(b, 0));
-                });
-                _replayingHistory = false;
+                try {
+                    if (from > 0 && ca) {
+                        const fold = document.createElement('div');
+                        fold.className = 'dz-history-fold';
+                        fold.innerHTML = '<span class="dz-history-fold-txt">较早的 ' + from + ' 条剧情已折叠（保护设备性能）</span>' +
+                            '<button type="button" class="dz-history-fold-btn">展开更早 ' + Math.min(200, from) + ' 条</button>';
+                        const fb = fold.querySelector('button');
+                        if (fb) fb.onclick = function () {
+                            _dzHistoryRenderWindow = limit + 200;
+                            _dzScrollTopAfterRender = true;
+                            try { rbt(); } catch (e) { try { tst('展开失败，请重试'); } catch (_) {} }
+                        };
+                        ca.appendChild(fold);
+                    }
+                    for (let i = from; i < total; i++) {
+                        const m = hist[i];
+                        if (!m || !m.content) continue;
+                        // 单条损坏/异常的历史消息不应阻断整个启动
+                        try {
+                            if (m.role === 'user') apb({ ty: 'player', tx: m.content }, 0);
+                            else pai(m.content, true).forEach(b => apb(b, 0));
+                        } catch (e) {
+                            try { console.warn('[DZ] 跳过异常历史消息', i, e); } catch (_) {}
+                        }
+                    }
+                } finally {
+                    _replayingHistory = false;
+                }
+                try { document.body.classList.toggle('dz-heavy-history', total > 120); } catch (_) {}
+                try { checkChatFold(); } catch (_) {}
                 upui();
-                scb();
+                if (_dzScrollTopAfterRender) {
+                    _dzScrollTopAfterRender = false;
+                    try { if (ca) ca.scrollTop = 0; } catch (_) {}
+                } else {
+                    scb();
+                }
             }
 
             window._ui = (nm) => { if (!busy && !idleLocked) hin('使用物品：' + nm); };
@@ -9439,7 +9498,8 @@ ${sumContent}
                     // 若需要先播教程，则由下方教程回调中打开向导
                 } else if (loadedFromSave) {
                     // Step 2: Has API key + loaded from save - restore silently
-                    rbt();
+                    // 存档历史已在上面统一渲染过一次，这里不再重复 rbt()：
+                    // 长存档下重复回放会让启动耗时与内存翻倍，是 App 端闪退的主要原因之一。
                     // Humanized feedback: show the save time if available
                     const saveTime = autoData.tm ? new Date(autoData.tm).toLocaleString() : '';
                     tst(saveTime ? '已读取上次存档（' + saveTime + '）' : '已读取上次存档');
@@ -9536,7 +9596,20 @@ ${sumContent}
                 // ===== 标记启动完成：App/WebView 的启动看门狗据此判断是否需要弹出救援面板 =====
                 try {
                     window.__dzBootOk = true;
+                    window.__dzBootTime = Date.now();
                     document.documentElement.classList.add('dz-booted');
+                    // 启动成功：清零“连续闪退”计数，并解除本次会话的强制安全模式。
+                    // 若之后再次启动仍连续失败，启动层会自动重新进入安全模式。
+                    try {
+                        sessionStorage.setItem('__dz_boot_count', '0');
+                        sessionStorage.removeItem('__dz_boot_at');
+                        sessionStorage.removeItem('__dz_force_safe');
+                    } catch (_) {}
+                    // 启动其实成功了：撤掉可能已弹出的救援面板，避免误挡游戏
+                    try {
+                        var _fp = document.getElementById('dzFatal');
+                        if (_fp && _fp.parentNode) _fp.parentNode.removeChild(_fp);
+                    } catch (_) {}
                 } catch(_) {}
             })();
         })();
