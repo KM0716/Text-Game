@@ -778,7 +778,9 @@
                                                 doQuotaTrim();
                                             }).catch(() => {});
                                         } else {
-                                            if (confirm(promptMsg)) doQuotaTrim();
+                                            // App(WebView) 里原生 confirm 可能被禁用或无响应，直接执行安全裁剪并提示
+                                            try { tst('存储空间不足，已自动裁剪对话历史'); } catch(_) {}
+                                            doQuotaTrim();
                                         }
                                     };
                                     let storageTrimDone = false;
@@ -9109,7 +9111,7 @@ ${sumContent}
                         let _acc = 0; let _lastTs = performance.now();
                         let _lastStep = _lastTs;
                         function raf(ts) {
-                            const dt = ts - _lastTs; _lastTs = ts; _acc += dt;
+                            const dt = Math.max(0, Math.min(120, ts - _lastTs)); _lastTs = ts; _acc += dt;
                             // 速度曲线：1.1s 冲 ~70%，2.2s 逼近 ~93%，等待 load 再拉满
                             let speedPerSec;
                             if (pct < 22) speedPerSec = 110;
@@ -9530,6 +9532,12 @@ ${sumContent}
                         setTimeout(() => { try { if (window._dzLoading) window._dzLoading.fin(); } catch(_) {} }, 3000);
                     } catch(_) { try { if (window._dzLoading) window._dzLoading.fin(); } catch(__) {} }
                 })();
+
+                // ===== 标记启动完成：App/WebView 的启动看门狗据此判断是否需要弹出救援面板 =====
+                try {
+                    window.__dzBootOk = true;
+                    document.documentElement.classList.add('dz-booted');
+                } catch(_) {}
             })();
         })();
 

@@ -2252,7 +2252,7 @@
         .modal-panel label:not(.dz-switch-row),
         .dz-wizard-panel label:not(.dz-switch-row) {
             display: block;
-            font-size: 0.7rem;
+            font-size: 0.76rem;
             color: var(--text-secondary);
             margin-bottom: 2px;
             margin-top: 8px;
@@ -2260,11 +2260,11 @@
         }
         .modal-panel .field-hint,
         .dz-wizard-panel .field-hint {
-            font-size: 0.6rem;
+            font-size: 0.66rem;
             color: var(--text-muted);
             font-style: italic;
             margin-bottom: 3px;
-            line-height: 1.4;
+            line-height: 1.5;
             padding-left: 4px;
             border-left: 1.5px dashed var(--border-dashed);
         }
@@ -2275,8 +2275,8 @@
         .dz-wizard-panel select,
         .dz-wizard-panel textarea {
             width: 100%;
-            padding: 7px 10px;
-            font-size: 0.72rem;
+            padding: 8px 10px;
+            font-size: 0.82rem;
             font-family: var(--font-main);
             background: var(--input-bg);
             border: 2px solid var(--input-border);
@@ -3911,6 +3911,13 @@
     caret-color: var(--accent);
 }
 .input-text.contenteditable-input:empty::before {
+    content: attr(data-placeholder);
+    color: var(--text-muted);
+    pointer-events: none;
+    font-style: italic;
+}
+/* 清空后 contenteditable 常残留一个 <br>，此时也要显示占位提示（不支持的浏览器自动忽略） */
+.input-text.contenteditable-input:has(> br:only-child)::before {
     content: attr(data-placeholder);
     color: var(--text-muted);
     pointer-events: none;
@@ -5672,4 +5679,187 @@ body[data-theme="dark"].dz-hl-dialogue .dlg { color: #7db8e8; }
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* ==================================================================
+ * 第四轮：App（安卓内嵌 WebView）兼容 · 性能降级 · 人性化增强
+ * ================================================================== */
+
+/* ---------- 1. 性能优先模式（html.dz-lowfx，由启动安全层自动添加） ----------
+ * 安卓 WebView 上，大面积的 SVG 滤镜（feTurbulence/feDisplacementMap）与
+ * backdrop-filter 会持续占用 GPU；聊天记录多了以后极易卡死甚至渲染进程崩溃。
+ * 降级后保留纸张配色、虚线描边与阴影，仅去掉高开销的手绘滤镜。 */
+.dz-lowfx .app-container *,
+.dz-lowfx .modal-overlay,
+.dz-lowfx .modal-overlay *,
+.dz-lowfx .clue-sidebar,
+.dz-lowfx .notify-container *,
+.dz-lowfx .dz-sidebar,
+.dz-lowfx .dz-sidebar * {
+    filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+/* 系统旁白原本有无限循环的滤镜抖动（每帧重绘），降级为一次淡入 */
+.dz-lowfx .vn-system {
+    animation: fade-in 0.35s ease !important;
+}
+/* 气泡的漂浮/抖动动画在低端设备上改成静态 */
+.dz-lowfx .vn-text,
+.dz-lowfx .vh-bubble,
+.dz-lowfx .ai-bubble,
+.dz-lowfx .player-bubble {
+    animation: fade-in 0.28s ease !important;
+}
+/* 音乐缓存胶囊（内联 backdrop-filter，单独降级） */
+.dz-lowfx #bgmCacheProgress {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(0, 0, 0, 0.72) !important;
+}
+/* 加载屏里的手绘分隔线使用 SVG 滤镜，低端机上去掉 */
+.dz-lowfx #dzLoading .ld-line path {
+    filter: none !important;
+}
+
+/* ---------- 2. 视口与安全区 ---------- */
+/* 顶部刘海安全区（底部输入区已单独处理） */
+.app-header {
+    padding-top: calc(5px + env(safe-area-inset-top, 0px));
+}
+/* 键盘弹出时（启动安全层监听 visualViewport 设置 .dz-kb-open）：
+   容器跟随可视高度收缩，避免安卓 WebView 上输入栏被键盘顶出屏幕 */
+body.dz-kb-open .app-container {
+    height: var(--dz-vvh, 100dvh) !important;
+}
+body.dz-kb-open .modal-panel {
+    height: auto !important;
+    max-height: calc(var(--dz-vvh, 100dvh) - 8px) !important;
+}
+body.dz-kb-open .dz-wizard-panel {
+    height: var(--dz-vvh, 100dvh) !important;
+}
+body.dz-kb-open .dz-wizard-foot {
+    padding-bottom: 10px;
+}
+
+/* ---------- 3. 移动端顶栏状态：单行横向滑动，释放垂直空间 ---------- */
+@media (max-width: 600px) {
+    .status-bar {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        scroll-snap-type: x proximity;
+        padding: 3px 8px 4px;
+        -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0, #000 8px, #000 calc(100% - 14px), transparent 100%);
+    }
+    .status-bar::-webkit-scrollbar { display: none; }
+    .status-item {
+        flex: 0 0 auto;
+        font-size: 0.68rem !important;
+        padding: 2px 6px;
+        scroll-snap-align: start;
+    }
+    /* 聊天区滚动更顺滑，避免 App 内下拉时整页回弹 */
+    .chat-area {
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+    /* 输入框字号放大到 16px：安卓/iOS WebView 聚焦时不会缩放跳动，阅读也更轻松 */
+    .input-text {
+        font-size: 1rem !important;
+    }
+    .modal-close {
+        min-width: 42px;
+        min-height: 42px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+/* ---------- 4. 键盘 / 触控无障碍 ---------- */
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+button:focus:not(:focus-visible) {
+    outline: none;
+}
+/* 触摸设备上给可点击元素一点按下反馈（不改变尺寸，避免布局跳动） */
+@media (hover: none) {
+    .btn-quick:active,
+    .dz-side-btn:active,
+    .modal-close:active,
+    .status-item:active {
+        opacity: 0.78;
+    }
+}
+/* 移动端隐藏厚重的系统滚动条，视觉更干净 */
+@media (max-width: 840px) {
+    *::-webkit-scrollbar {
+        width: 4px;
+        height: 4px;
+    }
+    *::-webkit-scrollbar-thumb {
+        border: none;
+        box-shadow: none;
+    }
+}
+
+/* ---------- 5. 长文本与超长按钮的溢出保护 ---------- */
+.btn-header,
+.btn-quick,
+.btn-modal,
+.status-item,
+.dz-side-btn {
+    overflow-wrap: anywhere;
+}
+/* App 端禁用长按弹出系统菜单的误触（输入框除外） */
+.dz-android .btn-header,
+.dz-android .btn-quick,
+.dz-android .btn-modal,
+.dz-android .dz-side-btn {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* ---------- 6. 表单可读性：手机上的向导/设置不再“眯眼填表” ---------- */
+@media (max-width: 600px) {
+    .modal-panel label:not(.dz-switch-row),
+    .dz-wizard-panel label:not(.dz-switch-row) {
+        font-size: 0.8rem;
+        letter-spacing: 0.02em;
+    }
+    .modal-panel .field-hint,
+    .dz-wizard-panel .field-hint {
+        font-size: 0.7rem;
+        line-height: 1.65;
+    }
+    .modal-panel input,
+    .modal-panel select,
+    .modal-panel textarea,
+    .dz-wizard-panel input,
+    .dz-wizard-panel select,
+    .dz-wizard-panel textarea {
+        font-size: 16px;
+    }
+    .dz-wizard-panel h4 {
+        margin-top: 18px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--divider);
+    }
+    .dz-wizard-panel .tab-content > h4:first-child {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+    }
+    /* 底部操作条加一点投影，明确“始终可点” */
+    .dz-wizard-foot {
+        box-shadow: 0 -6px 18px rgba(40, 25, 8, 0.08);
+    }
 }

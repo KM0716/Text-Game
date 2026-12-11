@@ -4,70 +4,309 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>代号：ZDay</title>
+    <script>
+    /* ============================================================
+     * DZ 启动安全层（App / 安卓 WebView 兼容）
+     * 必须在所有外链脚本之前执行：
+     *  1) 识别 App WebView / 低内存设备，启用性能优先渲染（dz-lowfx）
+     *  2) localStorage 被禁用（file:// / 隐私模式 / DomStorage 关闭）时，
+     *     替换为内存兜底实现，避免首个脚本直接抛异常导致整页白屏
+     *  3) 全局脚本错误兜底：启动失败时显示可操作救援面板，而不是闪退/白屏
+     * ============================================================ */
+    (function () {
+      'use strict';
+      var doc = document, html = doc.documentElement;
+      var ua = navigator.userAgent || '';
+
+      /* ---------- 1. 环境识别 ---------- */
+      var isAndroid = /Android/i.test(ua);
+      var isWebView = false;
+      try {
+        // 1) 标准安卓 WebView：UA 含 "; wv)" 或 "Version/x.x" 且非完整 Chrome 标识
+        // 2) 常见壳（Capacitor / Cordova / 原生注入对象 / iOS 独立模式）
+        // 3) 安卓上以 file:// 直接打开（多数 App 打包方式）
+        isWebView = /;\s*wv\)/i.test(ua) ||
+          (isAndroid && /Version\/[\d.]+/i.test(ua) && !/Chrome\/\d+\.\d+\.\d+\.\d+/i.test(ua)) ||
+          !!(window.Capacitor || window.cordova || window.AndroidBridge || window.Android || navigator.standalone) ||
+          (isAndroid && location.protocol === 'file:');
+      } catch (e) {}
+      var lowMem = (navigator.deviceMemory || 4) <= 2;
+      var lowFx = isWebView || lowMem;
+      var chromeVer = 0;
+      try {
+        var cm = ua.match(/Chrome\/(\d+)/);
+        if (cm) chromeVer = parseInt(cm[1], 10) || 0;
+      } catch (e) {}
+      if (isAndroid) html.className += ' dz-android';
+      if (lowFx) html.className += ' dz-lowfx';
+      window.DZ_ENV = { android: isAndroid, webview: isWebView, lowfx: lowFx, chrome: chromeVer };
+
+      /* ---------- 2. 存储兜底（内存实现，接口与 Storage 一致） ---------- */
+      function makeMemStore() {
+        var data = Object.create(null);
+        return {
+          getItem: function (k) { k = String(k); return k in data ? data[k] : null; },
+          setItem: function (k, v) { data[String(k)] = String(v); },
+          removeItem: function (k) { delete data[String(k)]; },
+          clear: function () { data = Object.create(null); },
+          key: function (i) { var ks = Object.keys(data); return (i >= 0 && i < ks.length) ? ks[i] : null; },
+          get length() { return Object.keys(data).length; }
+        };
+      }
+      function ensureStore(name) {
+        try {
+          var store = window[name];
+          if (!store) throw new Error('unavailable');
+          // 只探测「能否读取」：存储写满时 setItem 会抛 QuotaExceededError，
+          // 但已有存档仍可正常读取，不能因此误判为不可用而切换成内存存储。
+          store.getItem('__dz_probe__');
+          try { store.setItem('__dz_probe__', '1'); store.removeItem('__dz_probe__'); } catch (eQuota) {}
+          return store;
+        } catch (e) {
+          var mem = makeMemStore();
+          try {
+            Object.defineProperty(window, name, { configurable: true, get: function () { return mem; } });
+          } catch (e2) {
+            /* 最后的兜底：给 Storage 原型方法套 try/catch，至少不再中断脚本 */
+            try {
+              var proto = window.Storage && window.Storage.prototype;
+              if (proto) {
+                ['getItem', 'setItem', 'removeItem', 'clear', 'key'].forEach(function (fn) {
+                  var orig = proto[fn];
+                  if (typeof orig !== 'function') return;
+                  proto[fn] = function () {
+                    try { return orig.apply(this, arguments); } catch (_) { return null; }
+                  };
+                });
+              }
+            } catch (e3) {}
+          }
+          try { console.warn('[DZ] ' + name + ' 不可用，已切换到内存存储（本次会话有效）'); } catch (e4) {}
+          if (name === 'localStorage') window.__dzStorageFallback = true;
+          return mem;
+        }
+      }
+      ensureStore('localStorage');
+      ensureStore('sessionStorage');
+
+      /* ---------- 3. 错误兜底与救援面板 ---------- */
+      window.__dzBootOk = false;
+      window.__dzErrors = [];
+      function remember(msg, src) {
+        try {
+          if (window.__dzErrors.length > 40) window.__dzErrors.shift();
+          window.__dzErrors.push({ t: Date.now(), msg: String(msg || ''), src: String(src || '') });
+        } catch (e) {}
+      }
+
+      window.__dzFatal = function (title) {
+        if (doc.getElementById('dzFatal')) return;
+        var wrap = doc.createElement('div');
+        wrap.id = 'dzFatal';
+        wrap.setAttribute('role', 'alertdialog');
+        wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;' +
+          'justify-content:center;padding:22px;background:rgba(26,18,8,.93);' +
+          'font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#f3e8d2;';
+        var errs = (window.__dzErrors || []).slice(-3).map(function (x) {
+          return '· ' + x.msg + (x.src ? '（' + x.src + '）' : '');
+        }).join('\n');
+        var envTip = '';
+        try {
+          var cv = window.DZ_ENV && window.DZ_ENV.chrome;
+          if (cv && cv < 80) {
+            envTip = '<div style="font-size:.76rem;line-height:1.7;color:#e2be86;background:rgba(190,140,60,.14);' +
+              'border:1px solid rgba(190,140,60,.4);border-radius:8px;padding:8px 10px;margin-bottom:12px;">' +
+              '检测到系统 WebView 版本过低（Chrome ' + cv + '）。请前往应用商店更新「Android System WebView」或「Chrome」，' +
+              '再重新打开游戏。</div>';
+          }
+        } catch (e) {}
+        wrap.innerHTML =
+          '<div style="max-width:440px;width:100%;background:#2b2114;border:1.5px solid #6d5836;' +
+          'border-radius:12px;padding:20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.5);">' +
+          '<div style="font-size:1.05rem;font-weight:800;letter-spacing:.08em;margin-bottom:8px;color:#f0d9a8;">' +
+          (title || '启动遇到问题') + '</div>' +
+          envTip +
+          '<div style="font-size:.82rem;line-height:1.75;color:#d8c9ae;margin-bottom:14px;">' +
+          '页面没能完成初始化。多数情况重新加载即可恢复；若反复出现，可复制错误信息反馈。' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button id="dzFatalReload" style="flex:1;min-height:44px;border-radius:9px;border:1px solid #b99a63;' +
+          'background:#c9a978;color:#241a0c;font-weight:800;font-size:.86rem;cursor:pointer;">重新加载</button>' +
+          '<button id="dzFatalCopy" style="flex:1;min-height:44px;border-radius:9px;border:1px solid #6d5836;' +
+          'background:transparent;color:#e6d6b8;font-size:.84rem;cursor:pointer;">复制错误信息</button>' +
+          '</div>' +
+          (errs ? '<pre style="margin:14px 0 0;padding:10px;max-height:120px;overflow:auto;background:#1d160c;' +
+            'border-radius:8px;border:1px solid #4a3a22;font-size:.7rem;line-height:1.55;white-space:pre-wrap;' +
+            'color:#c7b590;">' + errs.replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }) + '</pre>' : '') +
+          '</div>';
+        (doc.body || html).appendChild(wrap);
+        var r = doc.getElementById('dzFatalReload');
+        if (r) r.onclick = function () { try { location.reload(); } catch (e) { location.href = location.href; } };
+        var c = doc.getElementById('dzFatalCopy');
+        if (c) c.onclick = function () {
+          var text = 'DZ启动错误\n' + (window.__dzErrors || []).map(function (x) {
+            return new Date(x.t).toLocaleString() + ' ' + x.msg + ' ' + x.src;
+          }).join('\n');
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text);
+            } else {
+              var ta = doc.createElement('textarea');
+              ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px;';
+              doc.body.appendChild(ta); ta.select(); doc.execCommand('copy'); ta.remove();
+            }
+            c.textContent = '已复制';
+          } catch (e) { c.textContent = '复制失败'; }
+        };
+      };
+
+      var _fatalTimer = 0;
+      function scheduleFatal(title) {
+        if (window.__dzBootOk || _fatalTimer) return;
+        _fatalTimer = setTimeout(function () {
+          _fatalTimer = 0;
+          if (!window.__dzBootOk) window.__dzFatal(title);
+        }, 1500);
+      }
+
+      window.addEventListener('error', function (ev) {
+        if (!ev || !ev.message) return; /* 忽略图片/音频等资源 404 */
+        remember(ev.message, ev.filename ? (ev.filename.split('/').pop() + ':' + ev.lineno) : '');
+        if (!window.__dzBootOk) scheduleFatal('启动时出现脚本错误');
+      }, true);
+      window.addEventListener('unhandledrejection', function (ev) {
+        var r = ev && ev.reason;
+        remember((r && r.message) || r || 'unhandled rejection', 'promise');
+      }, true);
+      /* 启动看门狗：9 秒仍未标记启动成功 → 给用户可操作面板 */
+      setTimeout(function () {
+        if (!window.__dzBootOk) {
+          try { if (window._dzLoading) window._dzLoading.fin(); } catch (e) {}
+          window.__dzFatal('启动超时');
+        }
+      }, 9000);
+
+      /* ---------- 4. 键盘 / 视口适配（安卓 WebView 键盘遮挡输入栏） ---------- */
+      function setupViewport() {
+        var vv = window.visualViewport;
+        if (!vv) return;
+        var raf = 0;
+        function apply() {
+          raf = 0;
+          var h = Math.round(vv.height || window.innerHeight || 0);
+          if (!h) return;
+          var full = window.innerHeight || h;
+          var kb = full - h - (vv.offsetTop || 0);
+          var open = kb > Math.max(120, full * 0.18);
+          doc.documentElement.style.setProperty('--dz-vvh', h + 'px');
+          if (open !== doc.body.classList.contains('dz-kb-open')) {
+            doc.body.classList.toggle('dz-kb-open', open);
+            if (open) {
+              setTimeout(function () { try { if (typeof window.scb === 'function') window.scb(); } catch (e) {} }, 120);
+            }
+          }
+        }
+        function onVV() { if (!raf) raf = requestAnimationFrame(apply); }
+        vv.addEventListener('resize', onVV);
+        vv.addEventListener('scroll', onVV);
+        window.addEventListener('orientationchange', function () { setTimeout(apply, 260); });
+        apply();
+      }
+      /* ---------- 5. 加载屏跳过按钮 ---------- */
+      function setupLoaderSkip() {
+        var btn = doc.getElementById('ldSkip');
+        if (!btn) return;
+        btn.addEventListener('click', function (ev) {
+          if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+          try { if (window._dzLoading) window._dzLoading.skip(); else { var l = doc.getElementById('dzLoading'); if (l) l.classList.add('hide'); } } catch (e) {}
+        });
+      }
+      function onReady() {
+        setupViewport();
+        setupLoaderSkip();
+        // 存储不可用（App 未开启 DOM Storage / file:// 限制）时，明确告知玩家存档只在本次会话有效
+        if (window.__dzStorageFallback) {
+          setTimeout(function () {
+            try {
+              var msg = '当前环境无法写入本地存储，存档仅在本次会话有效。请在 App 设置中允许保存网站数据。';
+              if (typeof window.snotify === 'function') window.snotify('warn', '存储', msg);
+              else if (typeof window.tst === 'function') window.tst(msg);
+            } catch (e) {}
+          }, 1800);
+        }
+      }
+      if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', onReady, { once: true });
+      else onReady();
+    })();
+    </script>
     <link rel="stylesheet" href="css/style.css">
     <style>
-      /* ======== 末日风加载界面（首屏内联，立即生效不等待外链） ======== */
+      /* ======== 末日风加载界面（首屏内联，立即生效不等待外链） ========
+         说明：App 内嵌 WebView 上，大面积的 SVG 滤镜（feTurbulence）与
+         mix-blend-mode 极易造成掉帧甚至渲染进程崩溃，因此这里只用
+         纯色 + 线性渐变纸纹 + 低透明度暗角，视觉保持末日便签感，代价更低。 */
       #dzLoading {
         position: fixed; inset: 0; z-index: 99999;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        /* 末日纯色：暗淡尘灰土黄，无渐变 */
+        display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
         background: #d9c494;
         color: #2a1d0a; font-family: inherit; padding: 24px;
-        transition: opacity 600ms ease, visibility 600ms ease;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        transition: opacity 520ms ease, visibility 520ms ease;
       }
       #dzLoading.hide { opacity: 0; visibility: hidden; pointer-events: none; }
-      /* 末日颗粒 + 暗角 vignette + 微弱刮痕（SVG dataURI，无外链） */
+      /* 静态纸纹（无滤镜、无混合模式） */
       #dzLoading::before {
         content:""; position:absolute; inset:0; pointer-events:none;
         background:
-          radial-gradient(120% 80% at 50% 50%, transparent 55%, rgba(40,25,8,0.42) 100%),
-          url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.16  0 0 0 0 0.10  0 0 0 0 0.04  0 0 0 0.8 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
-          repeating-linear-gradient(100deg, rgba(70,45,16,0.07) 0 1px, transparent 1px 32px);
-        mix-blend-mode: multiply; opacity: 0.9;
+          repeating-linear-gradient(0deg, rgba(70,45,16,0.05) 0 1px, transparent 1px 30px),
+          repeating-linear-gradient(96deg, rgba(70,45,16,0.045) 0 1px, transparent 1px 26px);
+        opacity: 0.75;
       }
-      #dzLoading .ld-inner { position: relative; max-width: 640px; width: 100%; text-align: center; }
-      /* 末日标题：去阴影、极粗、实体深墨色 + 抖动笔触 + 微裂痕，营造沙砾/炭笔末日感 */
+      /* 暗角：单个 radial-gradient，代价极低 */
+      #dzLoading::after {
+        content:""; position:absolute; inset:0; pointer-events:none;
+        background: radial-gradient(120% 82% at 50% 48%, transparent 54%, rgba(40,25,8,0.36) 100%);
+      }
+      #dzLoading .ld-inner { position: relative; z-index: 1; max-width: 620px; width: 100%; text-align: center; margin: auto; }
+      /* 末日标题：极粗、深墨色、微裂痕感 */
       #dzLoading .ld-title {
-        font-size: clamp(2.2rem, 5.6vw, 3.6rem);
+        font-size: clamp(2.1rem, 5.6vw, 3.4rem);
         font-weight: 950;
-        letter-spacing: 0.18em;
-        filter: url(#mid) drop-shadow(0 0 0 rgba(0,0,0,0));
+        letter-spacing: 0.16em;
         display: inline-block;
         color: #221507;
-        padding: 0 .2em 2px;
+        padding: 0 .18em 2px;
         opacity: 0; transform: translateY(6px);
-        animation: ldFadeUp 620ms ease 80ms forwards;
-        -webkit-text-stroke: 0.35px #0f0903;
+        animation: ldFadeUp 560ms ease 60ms forwards;
+        -webkit-text-stroke: 0.3px #0f0903;
       }
       #dzLoading .ld-sub {
-        margin-top: 10px; font-size: clamp(.78rem, 1.6vw, .92rem); letter-spacing: .28em;
-        color: #4a3112; opacity: 0; filter: url(#light);
+        margin-top: 10px; font-size: clamp(.78rem, 1.6vw, .92rem); letter-spacing: .26em;
+        color: #4a3112; opacity: 0;
         font-weight: 700;
-        animation: ldFadeUp 620ms ease 300ms forwards;
+        animation: ldFadeUp 560ms ease 240ms forwards;
       }
       /* 手绘分隔线 */
       #dzLoading .ld-line {
-        margin: 28px auto 20px; width: min(80%, 360px); height: 22px; opacity: 0;
-        animation: ldFade 520ms ease 480ms forwards;
+        margin: 26px auto 18px; width: min(80%, 360px); height: 22px; opacity: 0;
+        animation: ldFade 460ms ease 380ms forwards;
       }
-      /* 进度条外框（末日便签：纯色，无渐变） */
+      /* 进度条外框（末日便签：纯色，无滤镜） */
       #dzLoading .ld-barWrap {
-        position: relative; margin: 8px auto 18px; width: min(92%, 420px); opacity: 0;
-        animation: ldFade 520ms ease 600ms forwards;
+        position: relative; margin: 8px auto 16px; width: min(92%, 420px); opacity: 0;
+        animation: ldFade 460ms ease 480ms forwards;
       }
       #dzLoading .ld-tape {
         position: absolute; left: 50%; top: -10px; transform: translateX(-50%) rotate(-3deg);
         width: 110px; height: 22px;
         background: rgba(200,168,90,0.85);
         border: 1px dashed rgba(80,52,14,0.35); opacity: .92;
-        filter: url(#light);
       }
       #dzLoading .ld-barBox {
         position: relative; padding: 14px 18px 16px;
-        /* 末日便签：纯色，无渐变 */
         background: #e9d5a1;
         border: 1.8px solid #3e2a0d; border-radius: 6px;
-        filter: url(#ink-edge-soft);
         box-shadow: 3px 4px 0 rgba(40,25,8,.22);
       }
       #dzLoading .ld-barTrack {
@@ -77,23 +316,22 @@
       }
       #dzLoading .ld-barFill {
         position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-        /* 末日进度条：铁锈橘红纯色，无渐变 */
         background: #9c4718;
-        filter: url(#light);
-        transition: width 180ms ease;
+        transition: width 160ms linear;
+        will-change: width;
       }
       #dzLoading .ld-pct {
         margin-top: 10px; font-size: .82rem; letter-spacing: .14em; color: #3a240b;
         font-variant-numeric: tabular-nums; font-weight: 700;
       }
-      /* 标语便签：末日便签纯色背景，无渐变 */
+      /* 标语便签 */
       #dzLoading .ld-note {
-        margin: 26px auto 0; max-width: 460px; padding: 14px 22px 16px;
+        margin: 24px auto 0; max-width: 460px; padding: 14px 22px 16px;
         background: #e6cf93;
         border: 1.6px solid #3e2a0d; border-radius: 4px; transform: rotate(-1.2deg);
-        filter: url(#paper-shadow); font-size: clamp(.78rem, 1.6vw, .9rem); line-height: 1.85;
+        font-size: clamp(.78rem, 1.6vw, .9rem); line-height: 1.85;
         color: #2e1e06; font-weight: 600; opacity: 0;
-        animation: ldFadeUp 620ms ease 820ms forwards;
+        animation: ldFadeUp 560ms ease 640ms forwards;
         box-shadow: 2px 3px 0 rgba(40,25,8,.25);
       }
       #dzLoading .ld-note::before {
@@ -103,20 +341,39 @@
       }
       #dzLoading .ld-note::after {
         content:""; position: absolute; right: 16px; top: 10px; width: 22px; height: 2px;
-        background: #3a240b; transform: rotate(14deg); filter: url(#light); box-shadow: 0 7px 0 rgba(58,36,11,.6);
+        background: #3a240b; transform: rotate(14deg); box-shadow: 0 7px 0 rgba(58,36,11,.6);
       }
       #dzLoading .ld-note p { margin: 2px 0; }
       #dzLoading .ld-tip {
-        margin-top: 22px; color: #3b270b; font-size: clamp(.7rem, 1.3vw, .78rem);
-        letter-spacing: .1em; opacity: 0; animation: ldFade 620ms ease 1080ms forwards;
+        margin-top: 18px; color: #3b270b; font-size: clamp(.7rem, 1.3vw, .78rem);
+        letter-spacing: .1em; opacity: 0; animation: ldFade 560ms ease 820ms forwards;
         font-weight: 600;
       }
+      #dzLoading .ld-skip {
+        margin-top: 14px; padding: 8px 14px; min-height: 38px;
+        background: transparent; color: #5a3d12; cursor: pointer;
+        border: 1px dashed rgba(70,45,16,.45); border-radius: 8px;
+        font-family: inherit; font-size: .76rem; letter-spacing: .06em;
+        opacity: 0; animation: ldFade 500ms ease 1000ms forwards;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #dzLoading .ld-skip:active { background: rgba(70,45,16,.12); }
       @keyframes ldFade { from { opacity:0; } to { opacity:1; } }
       @keyframes ldFadeUp {
         from { opacity:0; transform: translateY(8px); }
         to   { opacity:1; transform: translateY(0); }
       }
       #dzLoading .ld-note p { animation: none; }
+      @media (prefers-reduced-motion: reduce) {
+        #dzLoading .ld-title, #dzLoading .ld-sub, #dzLoading .ld-line,
+        #dzLoading .ld-barWrap, #dzLoading .ld-note, #dzLoading .ld-tip,
+        #dzLoading .ld-skip { animation-duration: 1ms !important; animation-delay: 0ms !important; opacity: 1 !important; }
+        #dzLoading .ld-barFill { transition: none; }
+      }
+      @media (max-width: 420px) {
+        #dzLoading .ld-note { padding: 12px 16px 14px; }
+        #dzLoading .ld-title { letter-spacing: 0.1em; }
+      }
     </style>
 </head>
 <body>
@@ -184,8 +441,14 @@
         </div>
 
         <div class="ld-tip">首 次 进 入 若 加 载 较 慢 ， 是 正 在 预 备 BGM 与 音 效 · 请 稍 候</div>
+        <button type="button" class="ld-skip" id="ldSkip">加载较慢？点此跳过加载动画</button>
       </div>
     </div>
+    <noscript>
+      <div style="position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;background:#d9c494;color:#2a1d0a;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;text-align:center;line-height:1.8;">
+        <div>本游戏需要启用 JavaScript 才能运行。<br>请在 App 设置中允许网页脚本 / JavaScript 后重试。</div>
+      </div>
+    </noscript>
 
     <div class="app-container">
         <!-- ===== DZ 侧边导航：PC 常驻侧边栏 / 移动端抽屉（镜像按钮，委托触发原按钮） ===== -->

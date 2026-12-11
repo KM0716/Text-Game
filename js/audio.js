@@ -32,13 +32,24 @@ function escAttr(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
 
 // ---------- Sound System (Web Audio + WAV SE) ----------
 window.audioCtx = window.audioCtx || null;
+// 统一的安全读取：App WebView / 隐私模式下 localStorage 可能不可用，不能让脚本中断
+function _lsGet(key, fb) {
+    try {
+        const v = localStorage.getItem(key);
+        return v === null || v === undefined ? fb : v;
+    } catch(_) { return fb; }
+}
+function _lsSet(key, val) {
+    try { localStorage.setItem(key, val); return true; } catch(_) { return false; }
+}
 // 默认开启：首次进入没有 localStorage 值时，用 !== '0' = true；但还主动把 '1' 写入，避免其它地方用 === '1' 漏判
 try {
-    if (localStorage.getItem('vn_sfx') === null) localStorage.setItem('vn_sfx', '1');
-    if (localStorage.getItem('vn_bgm') === null) localStorage.setItem('vn_bgm', '1');
+    if (_lsGet('vn_sfx', null) === null) _lsSet('vn_sfx', '1');
+    if (_lsGet('vn_bgm', null) === null) _lsSet('vn_bgm', '1');
 } catch(_) {}
-let sfxEnabled = localStorage.getItem('vn_sfx') !== '0';
-let sfxVolume = parseFloat(localStorage.getItem('vn_sfx_vol') || '0.6');
+let sfxEnabled = _lsGet('vn_sfx', '1') !== '0';
+let sfxVolume = parseFloat(_lsGet('vn_sfx_vol', '0.6') || '0.6');
+if (!isFinite(sfxVolume)) sfxVolume = 0.6;
 // 首次页面用户交互后，如果 BGM.enabled=true 但还没在播放，立即启动（绕开浏览器自动播放拦截的"用户手势上下文"技巧）
 (function hookFirstGestureForBgm() {
     const fire = () => {
@@ -75,9 +86,7 @@ function ensureAudio() {
 }
 
 function playTone(freq, dur, type, vol) {
-    let enabled = localStorage.getItem('vn_sfx');
-    if (enabled === null) enabled = '1';
-    if (enabled === '0') return;
+    if (_lsGet('vn_sfx', '1') === '0') return;
     const ctx = ensureAudio(); if (!ctx) return;
     try {
         const osc = ctx.createOscillator();
@@ -141,15 +150,14 @@ const SE_FILES = {
 };
 
 function playSfx(type) {
-    let enabled = localStorage.getItem('vn_sfx');
-    if (enabled === null) enabled = '1';
+    let enabled = _lsGet('vn_sfx', '1');
     if (enabled === '0') return;
     const sePath = SE_FILES[type];
     if (sePath) {
         try {
             const audio = new Audio(sePath);
             audio.preload = 'auto';
-            audio.volume = parseFloat(localStorage.getItem('vn_sfx_vol') || '0.6');
+            audio.volume = parseFloat(_lsGet('vn_sfx_vol', '0.6') || '0.6');
             audio.playbackRate = 1;
             const p = audio.play();
             if (p && p.catch) p.catch(() => { playToneSfx(type); });
@@ -161,9 +169,7 @@ function playSfx(type) {
 }
 
 function playToneSfx(type) {
-    let enabled = localStorage.getItem('vn_sfx');
-    if (enabled === null) enabled = '1';
-    if (enabled === '0') return;
+    if (_lsGet('vn_sfx', '1') === '0') return;
     switch(type) {
         case 'click': playTone(800, 0.05, 'sine', 0.4); break;
         case 'send': playTone(600, 0.08, 'triangle', 0.4); setTimeout(() => playTone(800, 0.06, 'triangle', 0.3), 40); break;
@@ -193,8 +199,8 @@ function playToneSfx(type) {
 
 // ---------- BGM System ----------
 const BGM = {
-    enabled: localStorage.getItem('vn_bgm') !== '0',
-    volume: parseFloat(localStorage.getItem('vn_bgm_vol') || '0.45'),
+    enabled: _lsGet('vn_bgm', '1') !== '0',
+    volume: (function(){ const v = parseFloat(_lsGet('vn_bgm_vol', '0.45')); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.45; })(),
     current: null,
     audio: null,
     tracks: {
@@ -214,12 +220,44 @@ const BGM = {
     _currentCategory: 'title',
     _lastLocation: '',
     _preloadCache: {},   // 预加载缓存: {filename: Audio element}
-    _preloadLimit: 12    // 预加载缓存上限
+    // App / 低内存设备减少同时预加载的音频数量，避免媒体解码占用过高导致 WebView 被系统回收
+    _preloadLimit: (function(){
+        try {
+            const low = (window.DZ_ENV && window.DZ_ENV.lowfx) || (navigator.deviceMemory && navigator.deviceMemory <= 2);
+            return low ? 2 : 6;
+        } catch(_) { return 6; }
+    })(),
+    _errStreak: 0,
+    _errNotified: false,
+    _blockUntil: 0
 };
+
+function _bgmLowFx() {
+    try { return !!(window.DZ_ENV && window.DZ_ENV.lowfx); } catch(_) { return false; }
+}
+function _bgmBlocked() {
+    return !!(BGM._blockUntil && Date.now() < BGM._blockUntil);
+}
+function _bgmMarkError() {
+    BGM._errStreak = (BGM._errStreak || 0) + 1;
+    if (BGM._errStreak >= 3) {
+        // 连续失败（App 包内缺少 BGM 文件 / 编码不支持）：暂停并向用户说明，避免无限重试拖垮 WebView
+        BGM._blockUntil = Date.now() + 5 * 60 * 1000;
+        try { if (BGM.audio) { BGM.audio.pause(); BGM.audio.removeAttribute('src'); } } catch(_) {}
+        if (!BGM._errNotified) {
+            BGM._errNotified = true;
+            _safeSnotify('warn', 'BGM', '背景音乐文件无法播放，已暂时停止（可点「音乐」重新开启）');
+        }
+    }
+}
+function _bgmMarkOk() {
+    BGM._errStreak = 0;
+    BGM._errNotified = false;
+}
 
 // 预加载指定曲目（非阻塞，后台静默加载）
 function _bgmPreload(file) {
-    if (!file || BGM._preloadCache[file]) return;
+    if (!file || BGM._preloadCache[file] || _bgmBlocked()) return;
     try {
         const keys = Object.keys(BGM._preloadCache);
         if (keys.length >= BGM._preloadLimit) {
@@ -228,7 +266,8 @@ function _bgmPreload(file) {
             delete BGM._preloadCache[oldest];
         }
         const a = new Audio();
-        a.preload = 'auto';
+        // App 端仅取元数据，避免同时缓存大量 mp3 造成内存峰值
+        a.preload = _bgmLowFx() ? 'metadata' : 'auto';
         a.src = 'BGM/' + encodeURIComponent(file);
         a.volume = 0;
         try { a.load(); } catch(e) {}
@@ -238,41 +277,50 @@ function _bgmPreload(file) {
 
 function bgmInit() {
     if (BGM.audio) return;
-    BGM.audio = new Audio();
-    BGM.audio.preload = 'auto';
+    try { BGM.audio = new Audio(); } catch(_) { BGM.audio = null; return; }
+    if (!BGM.audio) return;
+    BGM.audio.preload = _bgmLowFx() ? 'metadata' : 'auto';
     BGM.audio.loop = false;
     BGM.audio.volume = BGM.volume;
-    BGM.audio.crossOrigin = 'anonymous';
     BGM.audio.addEventListener('ended', () => {
         if (BGM.enabled) bgmPlayCategory(BGM._currentCategory, true);
     });
+    BGM.audio.addEventListener('playing', _bgmMarkOk);
     BGM.audio.addEventListener('error', () => {
         console.warn('[BGM] 音频加载失败:', BGM.audio && BGM.audio.src);
-        if (BGM.enabled) {
-            const list = BGM.tracks[BGM._currentCategory] || [];
-            if (list.length > 1) {
-                const idx = list.indexOf(BGM.current);
-                const next = list[(idx + 1) % list.length];
-                BGM.current = next;
-                _bgmPreload(next);
-                BGM.audio.src = 'BGM/' + encodeURIComponent(next);
-            }
+        if (!BGM.enabled) return;
+        _bgmMarkError();
+        if (_bgmBlocked()) return;
+        const list = BGM.tracks[BGM._currentCategory] || [];
+        if (list.length > 1) {
+            const idx = list.indexOf(BGM.current);
+            const next = list[(idx + 1) % list.length];
+            BGM.current = next;
+            _bgmPreload(next);
+            try { BGM.audio.src = 'BGM/' + encodeURIComponent(next); } catch(_) {}
         }
     });
     BGM.audio.addEventListener('canplaythrough', () => {
         if (BGM.audio) BGM.audio.volume = BGM.volume;
     });
-    // 启动时预加载所有分类的第一首（非阻塞，后台进行）
+    // 启动时预加载：App/低内存设备只预热当前分类，避免一次占用过多媒体资源
     setTimeout(() => {
+        if (_bgmBlocked()) return;
+        if (_bgmLowFx()) {
+            const cur = BGM.tracks[BGM._currentCategory] || BGM.tracks.title || [];
+            if (cur[0]) _bgmPreload(cur[0]);
+            return;
+        }
         Object.values(BGM.tracks).forEach(list => {
             if (list && list[0]) _bgmPreload(list[0]);
         });
-    }, 800);
+    }, _bgmLowFx() ? 2600 : 800);
 }
 
 function bgmPlay(file) {
-    if (!BGM.enabled || !file) return;
+    if (!BGM.enabled || !file || _bgmBlocked()) return;
     bgmInit();
+    if (!BGM.audio) return;
     if (BGM.current === file && BGM.audio && !BGM.audio.paused) { _refreshBgmBtn(); return; }
     BGM.current = file;
     const cached = BGM._preloadCache[file];
@@ -310,7 +358,7 @@ function bgmPlay(file) {
 }
 
 function bgmPlayCategory(cat, random) {
-    if (!BGM.enabled) return;
+    if (!BGM.enabled || _bgmBlocked()) return;
     bgmInit();
     const list = BGM.tracks[cat] || BGM.tracks.title;
     if (!list.length) return;
@@ -330,9 +378,11 @@ function bgmPlayCategory(cat, random) {
             : list[0];
     }
     BGM._currentFile = file;
-    // 预加载该分类下其他曲目（后台进行，不阻塞当前播放）
+    // 预加载该分类下其他曲目（App/低内存设备只预热 1 首，避免内存峰值）
     setTimeout(() => {
-        list.forEach(f => { if (f !== file) _bgmPreload(f); });
+        if (_bgmBlocked()) return;
+        const others = list.filter(f => f !== file).slice(0, _bgmLowFx() ? 1 : list.length);
+        others.forEach(f => _bgmPreload(f));
     }, 400);
     bgmPlay(file);
     _refreshBgmBtn();
@@ -390,10 +440,12 @@ function _refreshBgmBtn() {
 
 function bgmToggle() {
     BGM.enabled = !BGM.enabled;
-    try { localStorage.setItem('vn_bgm', BGM.enabled ? '1' : '0'); } catch(_) {}
+    _lsSet('vn_bgm', BGM.enabled ? '1' : '0');
     if (!BGM.enabled) {
         bgmStop();
     } else {
+        // 用户主动重新开启：清除「连续失败」冷却，允许再试一次
+        BGM._blockUntil = 0; BGM._errStreak = 0; BGM._errNotified = false;
         // 开启时若无 audio 实例（首次交互未发生），不直接播放以免被浏览器策略拦截；
         // 绑定一次性首次交互启动
         if (!BGM.audio) {
@@ -419,7 +471,7 @@ function bgmToggle() {
 
 function bgmSetVol(v) {
     BGM.volume = Math.max(0, Math.min(1, v));
-    localStorage.setItem('vn_bgm_vol', BGM.volume);
+    _lsSet('vn_bgm_vol', BGM.volume);
     if (BGM.audio) {
         const start = BGM.audio.volume;
         const end = BGM.volume;
@@ -449,9 +501,9 @@ function initAutoBGM() {
 }
 
 function bgmAutoSwitch(context) {
-    if (!BGM.enabled) return;
+    if (!BGM.enabled || _bgmBlocked()) return;
     // 自动切换开关：若用户手动关闭则不自动切
-    if (localStorage.getItem('vn_bgm_auto') === '0') return;
+    if (_lsGet('vn_bgm_auto', '1') === '0') return;
     const loc = (context && context.location) || '';
     const season = (context && context.season) || '';
     const weather = (context && context.weather) || '';
@@ -586,7 +638,7 @@ function bgmOpenPicker() {
     const marker = BGM.enabled ? '🎵' : '🔇';
     const curCat = cats.find(c => c.key === BGM._currentCategory);
     // 自动切换状态：从 localStorage 读取
-    const autoSwitchOn = localStorage.getItem('vn_bgm_auto') !== '0';
+    const autoSwitchOn = _lsGet('vn_bgm_auto', '1') !== '0';
     // 主题/情境指示：基于当前游戏状态推断应播放什么
     let themeHint = '—';
     try {
@@ -709,14 +761,14 @@ function launchTutorial(onComplete) {
         { icon: '🤖', title: '开始你的旅程', content: '所有叙事由 AI 驱动，你的选择影响故事走向。尽量描述具体行动，获得更真实的体验。祝好运，幸存者！' }
     ];
     showTutorialStep(steps, 0, () => {
-        localStorage.setItem('vn_tutorial', 'done');
+        _lsSet('vn_tutorial', 'done');
         if (typeof onComplete === 'function') try { onComplete(); } catch {}
     });
 }
 
 function toggleSfx() {
     sfxEnabled = !sfxEnabled;
-    localStorage.setItem('vn_sfx', sfxEnabled ? '1' : '0');
+    _lsSet('vn_sfx', sfxEnabled ? '1' : '0');
     tst(sfxEnabled ? '音效已开启' : '音效已关闭');
     if (sfxEnabled) playSfx('click');
 }
@@ -1021,6 +1073,13 @@ window.toggleSfx = function(){ const ret = _origToggleSfx(); window.sfxEnabled =
                 const nextFile = list[(curIdx + 1) % list.length];
                 if (!nextFile) return;
                 BGM._currentFile = nextFile;
+                // App / 低内存设备：跳过「整首下载到 Blob」的缓存方式，直接流式播放，避免内存峰值
+                if (_bgmLowFx()) {
+                    bgmPlay(nextFile);
+                    if (typeof _safeSnotify === 'function') _safeSnotify('info', 'BGM', '切换：' + cat + ' · ' + (nextFile || ''));
+                    _refreshBgmBtn();
+                    return;
+                }
                 // 带进度缓存，然后播放
                 _bgmPreloadWithProgress(nextFile, { label: '切换：' + cat + ' · ' + nextFile }).then((cachedAudio) => {
                     try {
