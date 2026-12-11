@@ -87,7 +87,7 @@ test('style.css：系统便签抖动动画不再是 infinite（防长时间游�
 // ========== css/style.css：触控与可达性 ==========
 
 test('style.css：移动端按钮触摸目标 ≥44px（两处断点）', () => {
-    assert.ok((css.match(/\.btn-quick[^;]*min-height:\s*44px/g) || []).length >= 2,
+    assert.ok((css.match(/\.btn-quick\s*\{[^}]*min-height:\s*44px/g) || []).length >= 2,
         '两档移动断点的 .btn-quick 都应保证 44px 触摸目标');
 });
 
