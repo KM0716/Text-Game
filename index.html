@@ -16,38 +16,118 @@
             margin: 0;
             padding: 0;
             height: 100%;
-            background: #f5f0e6;
-            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
-            color: #8b4513;
         }
-        .loader {
+        body {
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 100vh;
-            height: 100dvh;
-            text-align: center;
             padding: 24px;
             box-sizing: border-box;
-            padding-top: calc(24px + env(safe-area-inset-top, 0px));
-            padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+            background:
+                radial-gradient(120% 80% at 50% 0%, #f7edd8, transparent 60%),
+                radial-gradient(130% 100% at 50% 115%, rgba(96, 64, 26, 0.16), transparent 62%),
+                repeating-linear-gradient(0deg, transparent 0 29px, rgba(139, 69, 19, 0.05) 29px 30px),
+                #e6d3ab;
+            color: #2a1d0a;
+            font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+            -webkit-tap-highlight-color: transparent;
         }
-        .spinner {
-            width: 48px;
-            height: 48px;
-            border: 4px solid #c0b090;
-            border-top-color: #8b4513;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
+        .loader {
+            position: relative;
+            width: min(86vw, 380px);
+            padding: 34px 28px 26px;
+            background: linear-gradient(180deg, #fbf3df, #f3e6c8);
+            border: 1.5px solid #6b4a1f;
+            border-radius: 6px;
+            box-shadow: 0 24px 60px -26px rgba(40, 25, 8, 0.65), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+            text-align: center;
+            box-sizing: border-box;
+        }
+        .loader::before {
+            content: '';
+            position: absolute;
+            inset: 8px;
+            border: 1px dashed rgba(107, 74, 31, 0.35);
+            border-radius: 3px;
+            pointer-events: none;
+        }
+        .loader::after {
+            content: '';
+            position: absolute;
+            top: -11px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-2deg);
+            width: 96px;
+            height: 20px;
+            background: rgba(190, 155, 80, 0.75);
+            border: 1px dashed rgba(80, 52, 14, 0.3);
+        }
+        .mark {
+            width: 34px;
+            height: 34px;
+            margin: 0 auto 14px;
+            border: 2.5px solid #2a1d0a;
+            border-radius: 4px 9px 4px 8px;
+            box-shadow: inset 0 0 0 3px #f3e6c8, inset 0 0 0 4px #8b4513;
+            transform: rotate(-6deg);
+        }
+        .loader h1 {
+            font-family: "Noto Serif CJK SC", "Songti SC", "SimSun", "STSong", serif;
+            font-size: 1.5rem;
+            letter-spacing: 0.16em;
+            margin: 0 0 6px;
+            color: #221507;
+        }
+        .loader .sub {
+            color: #6b4a1f;
+            font-size: 0.72rem;
+            letter-spacing: 0.24em;
+            margin: 0 0 20px;
+        }
+        .bar {
+            position: relative;
+            height: 6px;
             margin-bottom: 16px;
+            background: #d9c294;
+            border: 1px solid #6b4a1f;
+            border-radius: 999px;
+            overflow: hidden;
         }
-        @keyframes spin { to { transform: rotate(360deg); } }
-        .loader h1 { font-size: 1.4rem; margin: 0 0 8px; letter-spacing: 2px; }
-        .loader p { color: #6b5e4e; font-size: 0.9rem; margin: 0; line-height: 1.8; }
-        .loader a { color: #8b4513; text-decoration: underline; }
-        .loader .err { display: none; margin-top: 14px; color: #a04040; font-size: 0.82rem; }
-        @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+        .bar::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: -38%;
+            width: 38%;
+            background: linear-gradient(90deg, transparent, #8b4513, #c06a2a, transparent);
+            animation: slide 1.5s ease-in-out infinite;
+        }
+        @keyframes slide {
+            to { left: 100%; }
+        }
+        .loader p {
+            color: #5c4526;
+            font-size: 0.8rem;
+            line-height: 1.9;
+            margin: 0;
+        }
+        .loader a {
+            color: #8b4513;
+            text-decoration: none;
+            border-bottom: 1px dashed #8b4513;
+            padding-bottom: 1px;
+        }
+        .loader .err {
+            display: none;
+            margin-top: 12px;
+            color: #a04040;
+            font-size: 0.76rem;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .bar::after { animation: none; left: 0; width: 100%; opacity: 0.5; }
+        }
+        noscript .loader { margin: 0 auto; }
     </style>
     <script>
         // 跳转到游戏主页面：JS 优先（replace 不留历史），只在失败时给出可点击提示
@@ -75,10 +155,12 @@
 </head>
 <body>
     <div class="loader" id="loader">
-        <div class="spinner"></div>
+        <div class="mark" aria-hidden="true"></div>
         <h1>代号：ZDay</h1>
-        <p>正在进入世界…</p>
-        <p style="margin-top:16px;">如果页面没有自动跳转，请 <a href="game.html">点击这里</a></p>
+        <p class="sub">末 日 生 存 文 字 冒 险</p>
+        <div class="bar" aria-hidden="true"></div>
+        <p>正在翻开生存档案…</p>
+        <p style="margin-top:12px;">如果页面没有自动跳转，请 <a href="game.html">点击这里</a></p>
         <p class="err" id="jumpErr">自动跳转似乎被拦截了，请点击上方链接进入游戏。</p>
     </div>
     <noscript>

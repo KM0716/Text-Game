@@ -9,48 +9,114 @@
             margin: 0;
             padding: 0;
             height: 100%;
-            background: #f5f0e6;
-            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        body {
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 24px;
+            box-sizing: border-box;
+            background:
+                radial-gradient(120% 80% at 50% 0%, #f7edd8, transparent 60%),
+                radial-gradient(130% 100% at 50% 115%, rgba(96, 64, 26, 0.16), transparent 62%),
+                repeating-linear-gradient(0deg, transparent 0 29px, rgba(139, 69, 19, 0.05) 29px 30px),
+                #e6d3ab;
+            color: #2a1d0a;
+            font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+            -webkit-tap-highlight-color: transparent;
         }
         .container {
+            position: relative;
+            width: min(90vw, 420px);
+            padding: 36px 28px 30px;
+            box-sizing: border-box;
             text-align: center;
-            max-width: 400px;
-            padding: 40px 20px;
+            background: linear-gradient(180deg, #fbf3df, #f3e6c8);
+            border: 1.5px solid #6b4a1f;
+            border-radius: 6px;
+            box-shadow: 0 24px 60px -26px rgba(40, 25, 8, 0.65), inset 0 2px 0 rgba(255, 255, 255, 0.5);
         }
-        h1 {
+        .container::before {
+            content: '';
+            position: absolute;
+            inset: 8px;
+            border: 1px dashed rgba(107, 74, 31, 0.35);
+            border-radius: 3px;
+            pointer-events: none;
+        }
+        .container::after {
+            content: '';
+            position: absolute;
+            top: -11px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-2deg);
+            width: 96px;
+            height: 20px;
+            background: rgba(190, 155, 80, 0.75);
+            border: 1px dashed rgba(80, 52, 14, 0.3);
+        }
+        .stamp {
+            display: inline-block;
+            margin: 0 0 14px;
+            padding: 2px 16px 4px;
+            font-family: "Courier New", monospace;
             font-size: 3rem;
-            color: #8b4513;
-            margin: 0 0 16px;
+            font-weight: 900;
+            letter-spacing: 0.14em;
+            color: #8b2f18;
+            border: 2px solid rgba(139, 47, 24, 0.55);
+            border-radius: 4px;
+            box-shadow: inset 0 0 0 3px #f3e6c8, inset 0 0 0 4px rgba(139, 47, 24, 0.35);
+            transform: rotate(-4deg);
+            opacity: 0.88;
         }
         h2 {
-            color: #3a3226;
             margin: 0 0 12px;
+            font-family: "Noto Serif CJK SC", "Songti SC", "SimSun", "STSong", serif;
+            font-size: 1.2rem;
+            letter-spacing: 0.1em;
+            color: #221507;
         }
         p {
-            color: #6b5e4e;
-            line-height: 1.7;
+            margin: 0;
+            color: #5c4526;
+            font-size: 0.84rem;
+            line-height: 1.9;
         }
-        a {
+        .back {
+            display: inline-block;
+            margin-top: 22px;
+            padding: 8px 22px;
             color: #8b4513;
-            font-weight: bold;
-            text-decoration: underline;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-decoration: none;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+            border: 1.5px solid #8b4513;
+            border-radius: 999px;
+            box-shadow: 0 2px 0 rgba(80, 52, 14, 0.18);
+            transition: transform 0.16s, box-shadow 0.16s;
+        }
+        .back:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px -4px rgba(80, 52, 14, 0.4);
+        }
+        .back:active {
+            transform: translateY(1px);
+            box-shadow: none;
         }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>404</h1>
+        <div class="stamp">404</div>
         <h2>你迷失在末日之中…</h2>
         <p>
             你要找的页面不在这片废土上。<br>
             或许你应该回到起点，重新开始旅程。
         </p>
-        <p style="margin-top: 24px;">
-            <a href="/">返回主页面</a>
-        </p>
+        <a class="back" href="/">返回主页面</a>
     </div>
 </body>
 </html>

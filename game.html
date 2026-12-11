@@ -248,7 +248,7 @@
       #dzLoading {
         position: fixed; inset: 0; z-index: 99999;
         display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-        background: #d9c494;
+        background: linear-gradient(165deg, #e3cfa6 0%, #d8bf8e 52%, #c8aa74 100%);
         color: #2a1d0a; font-family: inherit; padding: 24px;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
@@ -275,11 +275,13 @@
         font-weight: 950;
         letter-spacing: 0.16em;
         display: inline-block;
+        font-family: "Noto Serif CJK SC", "Songti SC", "SimSun", "STSong", serif;
         color: #221507;
         padding: 0 .18em 2px;
         opacity: 0; transform: translateY(6px);
         animation: ldFadeUp 560ms ease 60ms forwards;
         -webkit-text-stroke: 0.3px #0f0903;
+        text-shadow: 0 2px 0 rgba(255, 250, 235, 0.28);
       }
       #dzLoading .ld-sub {
         margin-top: 10px; font-size: clamp(.78rem, 1.6vw, .92rem); letter-spacing: .26em;
@@ -305,7 +307,7 @@
       }
       #dzLoading .ld-barBox {
         position: relative; padding: 14px 18px 16px;
-        background: #e9d5a1;
+        background: linear-gradient(180deg, #f0dfb2, #e3cd97);
         border: 1.8px solid #3e2a0d; border-radius: 6px;
         box-shadow: 3px 4px 0 rgba(40,25,8,.22);
       }
@@ -316,7 +318,7 @@
       }
       #dzLoading .ld-barFill {
         position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-        background: #9c4718;
+        background: linear-gradient(90deg, #7d350f 0%, #a8501c 55%, #c06a2a 100%);
         transition: width 160ms linear;
         will-change: width;
       }
@@ -327,7 +329,7 @@
       /* 标语便签 */
       #dzLoading .ld-note {
         margin: 24px auto 0; max-width: 460px; padding: 14px 22px 16px;
-        background: #e6cf93;
+        background: linear-gradient(180deg, #efdcab, #e3cc96);
         border: 1.6px solid #3e2a0d; border-radius: 4px; transform: rotate(-1.2deg);
         font-size: clamp(.78rem, 1.6vw, .9rem); line-height: 1.85;
         color: #2e1e06; font-weight: 600; opacity: 0;
