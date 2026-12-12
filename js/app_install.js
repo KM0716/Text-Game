@@ -22,6 +22,7 @@
     let swReg = null;
     let apkUrl = '';
     let apkChecked = false;
+    let installed = false;
 
     function toast(msg, type) {
         try {
@@ -104,12 +105,13 @@
 
     window.addEventListener('appinstalled', () => {
         deferredPrompt = null;
+        installed = true;
         toast('已安装到桌面，可从桌面图标直接进入');
         renderStatus();
     });
 
     async function doInstall() {
-        if (standalone) { toast('当前已经是安装版'); return; }
+        if (standalone || installed) { toast('当前已经是安装版'); return; }
         if (deferredPrompt) {
             try {
                 deferredPrompt.prompt();
@@ -142,7 +144,7 @@
     }
 
     function statusText() {
-        if (standalone) return '✅ 已安装（独立窗口运行中）';
+        if (standalone || installed) return '✅ 已安装（可从桌面图标独立启动）';
         if (!isHttp) return 'ℹ️ 当前是本地文件打开，无法使用在线安装；可继续正常游玩';
         if (deferredPrompt) return '📲 可一键安装到桌面（离线可启动）';
         if (isWeChat || isQQ) return '⚠️ 当前在微信/QQ 内置浏览器中，请点右上角「在浏览器打开」后再安装';
@@ -211,7 +213,7 @@
 
     function stepsHtml() {
         const steps = [];
-        if (standalone) {
+        if (standalone || installed) {
             steps.push('你已经用安装版打开，无需再次安装。');
         } else if (deferredPrompt) {
             steps.push('点击下方「一键安装」，浏览器会弹出安装确认。');
