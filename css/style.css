@@ -5673,3 +5673,80 @@ body[data-theme="dark"].dz-hl-dialogue .dlg { color: #7db8e8; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* ============================================================
+   18. 长局优化：首屏限量回放提示 / 存档说明
+   ============================================================ */
+.dz-history-more {
+    display: block;
+    width: calc(100% - 28px);
+    margin: 10px 14px 4px;
+    padding: 8px 12px;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    color: var(--ink-soft);
+    background: var(--bg-paper-alt);
+    border: 1.5px dashed var(--border-light);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 160ms ease, color 160ms ease;
+}
+.dz-history-more:hover { background: var(--bg-paper); color: var(--accent); }
+.dz-save-hint {
+    margin: 2px 0 10px;
+    padding: 8px 10px;
+    font-size: 0.66rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    background: var(--bg-paper-alt);
+    border: 1px dashed var(--border-light);
+    border-radius: 6px;
+}
+
+/* ============================================================
+   19. 打字机光标（textContent 打字时用伪元素，避免逐帧 innerHTML）
+   ============================================================ */
+.typing-target.dz-typing::after {
+    content: "▍";
+    display: inline-block;
+    margin-left: 2px;
+    color: var(--accent);
+    animation: dzTypingBlink 0.8s step-end infinite;
+}
+@keyframes dzTypingBlink {
+    0%, 50% { opacity: 1; }
+    51%, 100% { opacity: 0; }
+}
+.dz-lowfx .typing-target.dz-typing::after,
+body.dz-lowfx .typing-target.dz-typing::after { animation: none; opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) {
+    .typing-target.dz-typing::after { animation: none; opacity: 0.7; }
+}
+
+/* ============================================================
+   20. 运行诊断面板
+   ============================================================ */
+.dz-diag-overlay { z-index: 12000; }
+.dz-diag-panel { max-width: 640px; width: min(94vw, 640px); }
+.dz-diag-body { max-height: min(62vh, 520px); overflow-y: auto; padding-right: 2px; }
+.dz-diag-sec { margin-bottom: 12px; }
+.dz-diag-sec h4 {
+    margin: 0 0 5px;
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+}
+.dz-diag-sec pre {
+    margin: 0;
+    padding: 9px 11px;
+    font-size: 0.68rem;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--ink-soft);
+    background: var(--bg-paper-alt);
+    border: 1.4px solid var(--border-light);
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.dz-diag-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 10px; }
