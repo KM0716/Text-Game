@@ -532,7 +532,7 @@
             })();
             if (!window.DZ_ENV) window.DZ_ENV = DZ_ENV;
             // 长局优化参数：聊天气泡 DOM 上限 / 手动存档本地预览条数 / 首屏回放条数
-            const DZ_CHAT_DOM_LIMIT = DZ_ENV.lowfx ? 180 : 360;
+            const DZ_CHAT_DOM_LIMIT = DZ_ENV.lowfx ? 160 : (DZ_ENV.mobile ? 220 : 360);
             const DZ_SLOT_HISTORY_PREVIEW = 200;
             const DZ_REPLAY_BASE = DZ_ENV.lowfx ? 60 : (DZ_ENV.mem <= 2 ? 80 : 120);
             let _dzReplayLimit = DZ_REPLAY_BASE;

@@ -5,7 +5,7 @@
 //   · BGM / SE 等大体积媒体与第三方 API 一律不缓存
 //   · 修改静态文件后请同步 bump VERSION，旧缓存会在下次激活时清理
 // ============================================================
-const VERSION = 'dz-v2';
+const VERSION = 'dz-v3';
 const CACHE_APP = VERSION + '-app';
 
 // 应用外壳（体积可控，约 1.6MB）

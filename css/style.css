@@ -1004,7 +1004,8 @@
             display: flex;
             flex-direction: column;
             gap: 8px;
-            scroll-behavior: smooth;
+            /* 打字机每 90ms 会贴底一次，smooth 会导致滚动动画不断重启，这里用瞬时滚动 */
+            scroll-behavior: auto;
             -webkit-overflow-scrolling: touch;
             background: var(--bg-paper);
             z-index: 1;
@@ -1372,7 +1373,6 @@
             border: 2px solid #8b7b60;
             outline: 1px solid #8b7b60;
             outline-offset: -5px;
-            filter: url(#mid);
             background: rgba(255, 252, 240, 0.03);
             align-self: center;
             text-align: center;
@@ -1382,18 +1382,12 @@
             letter-spacing: 1px;
             font-family: var(--font-main);
             font-weight: 500;
-            animation: vn-system-enter 0.4s ease, vn-system-wobble 6s ease-in-out 0.4s infinite;
+            animation: vn-system-enter 0.4s ease;
             word-wrap: break-word;
         }
         @keyframes vn-system-enter {
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes vn-system-wobble {
-            0%, 100% { filter: url(#mid); }
-            25% { filter: url(#mid); transform: rotate(-0.15deg) translateX(-0.5px); }
-            50% { filter: url(#mid); transform: rotate(0.1deg) translateY(0.3px); }
-            75% { filter: url(#mid); transform: rotate(0.12deg) translateX(0.4px); }
         }
         @media (prefers-reduced-motion: reduce) {
             .vn-system { animation: fade-in 0.4s ease !important; }
@@ -5757,23 +5751,108 @@ body.dz-lowfx .typing-target.dz-typing::after { animation: none; opacity: 0.7; }
    关闭 SVG 手绘滤镜与大部分装饰动效，显著降低 GPU / 内存占用。
    由 html.dz-lite 触发，设置面板可切换，?safe=1 可强制开启。
    ============================================================ */
-html.dz-lite *,
-html.dz-lite *::before,
-html.dz-lite *::after {
+/* 只对真正用了 SVG 滤镜的元素关闭滤镜，避免 * 通配导致整棵 DOM 反复样式重算 */
+html.dz-lite .vn-system,
+html.dz-lite .vn-clue,
+html.dz-lite .vn-clue::before,
+html.dz-lite .vn-choice,
+html.dz-lite .clue-sidebar,
+html.dz-lite .clue-sidebar.dragging,
+html.dz-lite .clue-sidebar-toggle,
+html.dz-lite .clue-sidebar-header::before,
+html.dz-lite .clue-note-item,
+html.dz-lite .clue-note-empty,
+html.dz-lite .equip-slot,
+html.dz-lite .equip-detail,
+html.dz-lite .equip-btn,
+html.dz-lite .equip-backpack-link,
+html.dz-lite .mobile-item-tip,
+html.dz-lite .log-item-tip,
+html.dz-lite .auto-bold:hover::after,
+html.dz-lite #dzLoading,
+html.dz-lite #dzLoading::before,
+html.dz-lite #dzLoading .ld-title,
+html.dz-lite #dzLoading .ld-sub,
+html.dz-lite #dzLoading .ld-note,
+html.dz-lite #dzLoading .ld-note::after,
+html.dz-lite #dzLoading .ld-barBox,
+html.dz-lite #dzLoading .ld-barFill {
     filter: none !important;
     -webkit-filter: none !important;
 }
-html.dz-lite * {
-    animation-duration: 0.001ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.06s !important;
-}
+/* 关闭装饰性循环动画（只列已知动画元素，避免通配符拖慢样式计算） */
+html.dz-lite .typing-indicator,
+html.dz-lite .clue-sidebar,
+html.dz-lite .idle-config-panel,
+html.dz-lite .ai-lock-badge,
+html.dz-lite body.ai-locked::after { animation: none !important; }
 html.dz-lite #dzLoading::before,
 html.dz-lite .app-container::before,
 html.dz-lite .chat-area::before { display: none !important; }
 html.dz-lite .dz-nav-overlay,
 html.dz-lite #sideOverlay { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* ============================================================
+   21b. 移动端渲染降本
+   ------------------------------------------------------------
+   小屏 GPU 处理 SVG 位移滤镜很吃力：统一去掉装饰滤镜，
+   并让聊天消息启用 content-visibility，长对话只渲染屏幕内气泡。
+   ============================================================ */
+/* 跟随指针/拖动的高频重绘元素，任何平台都不套滤镜 */
+.clue-sidebar.dragging,
+.mobile-item-tip,
+.log-item-tip,
+.auto-bold:hover::after {
+    filter: none !important;
+    -webkit-filter: none !important;
+}
+@media (max-width: 1023px) {
+    /* AI 生成时的全屏斜纹脉冲在低端 GPU 上很贵，移动端改为静态淡色遮罩 */
+    body.ai-locked::after {
+        animation: none !important;
+        background: rgba(139, 69, 19, 0.035);
+        opacity: 1;
+    }
+    /* 首屏加载动画也别在移动端套 SVG 滤镜，缩短可交互前的卡顿 */
+    #dzLoading::before { display: none !important; }
+    #dzLoading .ld-title,
+    #dzLoading .ld-sub,
+    #dzLoading .ld-note,
+    #dzLoading .ld-note::after,
+    #dzLoading .ld-barBox,
+    #dzLoading .ld-barFill {
+        filter: none !important;
+        -webkit-filter: none !important;
+    }
+    .vn-system,
+    .vn-clue,
+    .vn-clue::before,
+    .vn-choice,
+    .clue-sidebar,
+    .clue-sidebar.dragging,
+    .clue-sidebar-toggle,
+    .clue-sidebar-header::before,
+    .clue-note-item,
+    .clue-note-empty,
+    .equip-slot,
+    .equip-detail,
+    .equip-btn,
+    .equip-backpack-link,
+    .mobile-item-tip,
+    .log-item-tip,
+    .auto-bold:hover::after {
+        filter: none !important;
+        -webkit-filter: none !important;
+    }
+    .vn-bubble--player,
+    .vn-bubble--npc,
+    .vn-narration,
+    .vn-system,
+    .vn-monologue {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 110px;
+    }
+}
 
 /* ============================================================
    22. 安装 App / 离线缓存面板

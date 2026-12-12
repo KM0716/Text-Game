@@ -355,7 +355,9 @@
 
     function boot() {
         bindButtons();
-        initSW();
+        // 空闲时再注册：避免首屏同时下载 25 个缓存文件，和第一次 AI 请求抢带宽
+        const idle = window.requestIdleCallback || function (cb) { setTimeout(cb, 4000); };
+        try { idle(initSW, { timeout: 6000 }); } catch (_) { setTimeout(initSW, 4000); }
         renderStatus();
         // 稍等首屏稳定再显示，避免和加载动画/新手教程抢注意力
         setTimeout(mountBanner, 1600);
