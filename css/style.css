@@ -5821,3 +5821,56 @@ html.dz-lite #sideOverlay { backdrop-filter: none !important; -webkit-backdrop-f
     .dz-install-panel { padding: 18px 16px 20px; }
     .dz-install-actions .btn-modal { flex: 1 1 100%; }
 }
+
+/* ============================================================
+   23. 下载 App 提示条（聊天区顶部，首屏可见）
+   ============================================================ */
+.dz-install-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 10px 0;
+    padding: 8px 10px;
+    background: var(--bg-paper, #fdfaf2);
+    border: 1.5px dashed var(--accent, #8b4513);
+    border-radius: 8px 3px 9px 4px / 4px 10px 3px 8px;
+    box-shadow: 2px 2px 0 var(--shadow-dark, rgba(30,25,18,.14));
+    flex: 0 0 auto;
+    font-family: var(--font-main);
+}
+.dz-install-banner-icon { font-size: 1.25rem; line-height: 1; flex: 0 0 auto; }
+.dz-install-banner-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.dz-install-banner-text strong { font-size: 0.76rem; color: var(--ink); letter-spacing: 0.02em; }
+.dz-install-banner-text small { font-size: 0.66rem; color: var(--ink-soft); }
+.dz-install-banner .dz-ib-primary {
+    flex: 0 0 auto;
+    padding: 6px 11px;
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #fff;
+    background: var(--accent, #8b4513);
+    border: 1.5px solid var(--border, #3a3a3a);
+    border-radius: 7px 2px 6px 3px / 3px 8px 2px 6px;
+    box-shadow: 1.5px 2px 0 var(--shadow-dark, rgba(30,25,18,.14));
+    cursor: pointer;
+    white-space: nowrap;
+}
+.dz-install-banner .dz-ib-primary:active { transform: translate(1px, 1px); box-shadow: none; }
+.dz-install-banner .dz-ib-later {
+    flex: 0 0 auto;
+    padding: 4px 4px;
+    font: inherit;
+    font-size: 0.64rem;
+    color: var(--text-muted, #8c7e6e);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    white-space: nowrap;
+}
+@media (max-width: 480px) {
+    .dz-install-banner { margin: 6px 6px 0; gap: 6px; padding: 7px 8px; }
+    .dz-install-banner-text small { display: none; }
+    .dz-install-banner .dz-ib-primary { padding: 6px 9px; font-size: 0.7rem; }
+    .dz-install-banner .dz-ib-later { font-size: 0.6rem; }
+}

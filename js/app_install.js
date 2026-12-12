@@ -106,6 +106,7 @@
     window.addEventListener('appinstalled', () => {
         deferredPrompt = null;
         installed = true;
+        dismissBanner(false);
         toast('已安装到桌面，可从桌面图标直接进入');
         renderStatus();
     });
@@ -183,7 +184,7 @@
         ov.innerHTML =
             '<div class="modal-panel dz-install-panel">' +
             '<button class="modal-close" id="dzInstallClose">x</button>' +
-            '<h3>📲 安装 App / 离线启动</h3>' +
+            '<h3>📲 下载 App / 离线启动</h3>' +
             '<p class="dz-install-status" id="dzInstallStatusModal">检测中…</p>' +
             '<div class="dz-install-steps" id="dzInstallSteps"></div>' +
             '<div id="dzInstallApkRow" style="display:none;margin-top:8px;">' +
@@ -198,7 +199,7 @@
             '<button type="button" class="btn-modal" id="dzInstallCopy">复制网址</button>' +
             '<button type="button" class="btn-modal" id="dzInstallClear">清理离线缓存</button>' +
             '</div>' +
-            '<p class="dz-install-note">安装后以独立窗口全屏运行，核心页面缓存在本机；AI 对话仍需联网。</p>' +
+            '<p class="dz-install-note">安装后以独立窗口全屏运行，核心页面缓存在本机；AI 对话仍需联网。当前版本 v2026-12-12</p>' +
             '</div>';
         document.body.appendChild(ov);
 
@@ -275,10 +276,47 @@
     }
 
     // ------------------------------------------------------------
+    //  首次进入提示条（放在聊天区顶部，确保一眼能看到「下载 App」）
+    // ------------------------------------------------------------
+    function bannerDismissed() {
+        try { return Number(localStorage.getItem('dz_install_hide_until') || 0) > Date.now(); } catch (_) { return false; }
+    }
+
+    function dismissBanner(remember) {
+        const el = $('dzInstallBanner');
+        if (el) { try { el.remove(); } catch (_) {} }
+        if (remember) {
+            try { localStorage.setItem('dz_install_hide_until', String(Date.now() + 7 * 86400000)); } catch (_) {}
+        }
+    }
+
+    function mountBanner() {
+        if (standalone || installed || bannerDismissed()) return;
+        if ($('dzInstallBanner')) return;
+        const host = document.querySelector('.dz-chat-col') || document.body;
+        const el = document.createElement('div');
+        el.id = 'dzInstallBanner';
+        el.className = 'dz-install-banner';
+        el.innerHTML =
+            '<span class="dz-install-banner-icon" aria-hidden="true">📲</span>' +
+            '<div class="dz-install-banner-text"><strong>把 ZDay 装到桌面</strong>' +
+            '<small>像 App 一样全屏启动，核心页面可离线打开</small></div>' +
+            '<button type="button" class="dz-ib-primary" id="dzInstallBannerGo">下载 App</button>' +
+            '<button type="button" class="dz-ib-later" id="dzInstallBannerLater">以后再说</button>';
+        try {
+            host.insertBefore(el, host.firstChild);
+        } catch (_) { document.body.appendChild(el); }
+        const go = $('dzInstallBannerGo');
+        if (go) go.addEventListener('click', () => { doInstall(); });
+        const later = $('dzInstallBannerLater');
+        if (later) later.addEventListener('click', () => dismissBanner(true));
+    }
+
+    // ------------------------------------------------------------
     //  入口按钮绑定
     // ------------------------------------------------------------
     function bindButtons() {
-        ['dzBtnInstall', 'btnInstall', 'btnInstallSettings'].forEach((id) => {
+        ['dzBtnInstall', 'dzBtnInstallFoot', 'btnInstall', 'btnInstallSettings'].forEach((id) => {
             const el = $(id);
             if (!el) return;
             el.addEventListener('click', (e) => {
@@ -319,6 +357,8 @@
         bindButtons();
         initSW();
         renderStatus();
+        // 稍等首屏稳定再显示，避免和加载动画/新手教程抢注意力
+        setTimeout(mountBanner, 1600);
     }
 
     window.DZInstall = {

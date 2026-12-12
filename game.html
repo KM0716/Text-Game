@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -58,7 +58,7 @@
         });
       })();
     </script>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=20261212a">
     <style>
       /* ======== 末日风加载界面（首屏内联，立即生效不等待外链） ======== */
       #dzLoading {
@@ -385,12 +385,13 @@
                     <button class="dz-side-btn" data-mirror="btnTheme">🌓 主题</button>
                     <button class="dz-side-btn" data-mirror="btnSfx">🔔 音效</button>
                     <button class="dz-side-btn" data-mirror="btnBgm">🎵 音乐</button>
-                    <button class="dz-side-btn" id="dzBtnInstall" title="安装到桌面 / 离线启动">📲 安装 App</button>
+                    <button class="dz-side-btn" id="dzBtnInstall" title="下载 / 安装 App">📲 下载 App</button>
                     <button class="dz-side-btn" id="dzBtnFullscreen" title="全屏沉浸，隐藏浏览器地址栏">⛶ 全屏</button>
                     <button class="dz-side-btn" id="dzBtnDiagnostics" title="运行诊断：环境 / 存储 / 存档槽 / 报错">🩺 诊断</button>
                 </div>
             </div>
             <div class="dz-sidebar-foot">
+                <button class="dz-side-btn" id="dzBtnInstallFoot" title="下载 / 安装 App">📲 下载 App</button>
                 <button class="dz-side-btn dz-side-btn--accent" data-mirror="btnNewGame">🎬 开局</button>
             </div>
         </nav>
@@ -442,7 +443,7 @@
                                 <button class="btn-header" id="btnFullscreen" title="全屏沉浸">全屏</button>
                             </div>
                             <div class="nav-menu-row">
-                                <button class="btn-header" id="btnInstall" title="安装到桌面 / 离线启动">安装 App</button>
+                                <button class="btn-header" id="btnInstall" title="下载 / 安装 App">下载 App</button>
                             </div>
                         </div>
                         <div class="nav-menu-section">
@@ -957,7 +958,7 @@
             <p class="field-hint">安装到桌面后可像 App 一样独立全屏启动，核心页面会缓存到本机，二次打开更快；AI 对话仍需联网。</p>
             <div id="dzInstallStatus" class="field-hint" style="margin:4px 0 6px;">检测中…</div>
             <div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;">
-                <button type="button" class="btn-modal" id="btnInstallSettings" style="font-size:0.7rem;">📲 安装到桌面</button>
+                <button type="button" class="btn-modal" id="btnInstallSettings" style="font-size:0.7rem;">📲 下载 / 安装 App</button>
                 <button type="button" class="btn-modal" id="btnCheckUpdate" style="font-size:0.7rem;">🔄 检查更新</button>
                 <button type="button" class="btn-modal" id="btnClearAppCache" style="font-size:0.7rem;">🧹 清理离线缓存</button>
             </div>
@@ -1242,36 +1243,36 @@
 
     <!-- ===== 游戏脚本（按依赖顺序加载） ===== -->
     <!-- 0. 独立数据模块（物品/NPC/成就/事件常量，零依赖，window全局暴露供main.js启动时读取） -->
-    <script src="js/items_data.js"></script>    <!-- 1. data.js：纯数据常量（DPROMPT/物品/配方/NPC/事件/成就/结局），零依赖，全部 localStorage 本地保存 -->
-    <script src="js/data.js"></script>
+    <script src="js/items_data.js?v=20261212a"></script>    <!-- 1. data.js：纯数据常量（DPROMPT/物品/配方/NPC/事件/成就/结局），零依赖，全部 localStorage 本地保存 -->
+    <script src="js/data.js?v=20261212a"></script>
     <!-- 1b. 独立扩展模块（在data.js之后加载，合并/覆盖扩展数据） -->
-    <script src="js/npc_data.js"></script>
+    <script src="js/npc_data.js?v=20261212a"></script>
     <!-- 1c. AI 调用框架/模板系统：标准三段式输出模板 + 标签白名单 + 校验/兜底（零依赖，在任何用到的模块前加载） -->
-    <script src="js/ai_framework.js"></script>
+    <script src="js/ai_framework.js?v=20261212a"></script>
     <!-- 1d. 写作准绳系统：可开关的写作约束规则（零依赖，在 main.js 之前加载） -->
-    <script src="js/writing_guidelines.js"></script>
+    <script src="js/writing_guidelines.js?v=20261212a"></script>
     <!-- 1e. 记忆系统：每轮事实压缩 + 长期记忆合成（依赖 cfg/gst 等全局函数，在 main.js 之前加载，运行时调用） -->
-    <script src="js/memory_system.js"></script>
+    <script src="js/memory_system.js?v=20261212a"></script>
     <!-- 1f. 状态验证闸门：程序化验证 AI 状态变更 + 自动衰减 + 玩家作弊面板 -->
-    <script src="js/state_validator.js"></script>
-    <script src="js/achievements.js"></script>
-    <script src="js/events.js"></script>
+    <script src="js/state_validator.js?v=20261212a"></script>
+    <script src="js/achievements.js?v=20261212a"></script>
+    <script src="js/events.js?v=20261212a"></script>
     <!-- 2. audio.js：音效/BGM/Toast/对话框工具（依赖data.js常量+BGM/SE资源路径） -->
-    <script src="js/audio.js"></script>
+    <script src="js/audio.js?v=20261212a"></script>
     <!-- 3. gamesystems.js：游戏子系统（合成/NPC/事件/战斗/成就/结局/导入导出/日志/上下文）
          依赖：data.js(常量) + audio.js(工具) + main.js(核心gst/gch/渲染)
          注：内部使用 initDefaults() 做 window 兜底，加载顺序轻微错位也可正常工作 -->
-    <script src="js/gamesystems.js"></script>
+    <script src="js/gamesystems.js?v=20261212a"></script>
     <!-- 4. save_store.js：IndexedDB 大块存档镜像（先于 main.js 加载，读档时才可用） -->
-    <script src="js/save_store.js"></script>
+    <script src="js/save_store.js?v=20261212a"></script>
     <!-- 5. main.js：核心IIFE（沙盒配置/存档读写/状态渲染/核心hin()AI对话循环/Init初始化）
          暴露gst/gch/gsbx/ld/sv/hin/upui等给其他文件使用；API配置自动 localStorage 持久化，刷新不丢失 -->
-    <script src="js/main.js"></script>
+    <script src="js/main.js?v=20261212a"></script>
     <!-- 6. dz_features.js：DZ 扩展（世界书/变量官/双模型/记忆模式/阅读字号/侧边栏·分栏布局），依赖 main.js 暴露的全局 -->
-    <script src="js/dz_features.js"></script>
+    <script src="js/dz_features.js?v=20261212a"></script>
     <!-- 7. app_shell.js：安卓返回键守卫 + 运行诊断面板（依赖 main.js 暴露的 gsv/tst 等可选钩子） -->
-    <script src="js/app_shell.js"></script>
+    <script src="js/app_shell.js?v=20261212a"></script>
     <!-- 8. app_install.js：安装到桌面 / Service Worker 离线缓存 / 版本更新（无强依赖） -->
-    <script src="js/app_install.js"></script>
+    <script src="js/app_install.js?v=20261212a"></script>
 </body>
 </html>
