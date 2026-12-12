@@ -251,12 +251,142 @@
         });
     }
 
+    // ============================================================
+    //  环境降级 / 极速模式
+    // ============================================================
+    function applyEnvClasses() {
+        const root = document.documentElement;
+        try { if (ENV.lowfx || ENV.webview) root.classList.add('dz-lowfx'); } catch (_) {}
+        try { if (localStorage.getItem('dz_lite') === '1') root.classList.add('dz-lite'); } catch (_) {}
+    }
+
+    function initLiteToggle() {
+        const cb = $('setLiteMode');
+        if (!cb) return;
+        const on = () => {
+            try { return document.documentElement.classList.contains('dz-lite'); } catch (_) { return false; }
+        };
+        cb.checked = on();
+        cb.addEventListener('change', () => {
+            const open = !!cb.checked;
+            try {
+                document.documentElement.classList.toggle('dz-lite', open);
+                if (open) {
+                    localStorage.setItem('dz_lite', '1');
+                    localStorage.removeItem('dz_lite_off');
+                } else {
+                    localStorage.removeItem('dz_lite');
+                    localStorage.setItem('dz_lite_off', '1');
+                }
+            } catch (_) {}
+            toast(open ? '极速模式已开启，若仍卡顿可重新加载一次' : '已关闭极速模式，恢复手绘纹理');
+        });
+    }
+
+    // ============================================================
+    //  全屏沉浸（借鉴同类产品的「全屏」入口）
+    // ============================================================
+    function fsElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
+    }
+
+    function fsSupported() {
+        const el = document.documentElement;
+        return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen);
+    }
+
+    function exitFs() {
+        try {
+            if (document.exitFullscreen) return document.exitFullscreen();
+            if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+            if (document.msExitFullscreen) return document.msExitFullscreen();
+        } catch (_) {}
+    }
+
+    function enterFs() {
+        const el = document.documentElement;
+        try {
+            if (el.requestFullscreen) return el.requestFullscreen({ navigationUI: 'hide' });
+            if (el.webkitRequestFullscreen) return el.webkitRequestFullscreen();
+            if (el.msRequestFullscreen) return el.msRequestFullscreen();
+        } catch (_) {}
+    }
+
+    function syncFsLabels() {
+        const active = !!fsElement();
+        const side = $('dzBtnFullscreen');
+        if (side) side.textContent = active ? '⛶ 退出全屏' : '⛶ 全屏';
+        const more = $('btnFullscreen');
+        if (more) more.textContent = active ? '退出全屏' : '全屏';
+    }
+
+    function toggleFullscreen() {
+        if (!fsSupported()) {
+            toast('当前环境不支持全屏，可把游戏安装到桌面获得沉浸体验');
+            return;
+        }
+        Promise.resolve(fsElement() ? exitFs() : enterFs())
+            .then(() => setTimeout(syncFsLabels, 120))
+            .catch(() => toast('全屏切换失败，请重试'));
+    }
+
+    function initFullscreen() {
+        const supported = fsSupported();
+        ['dzBtnFullscreen', 'btnFullscreen'].forEach((id) => {
+            const btn = $(id);
+            if (!btn) return;
+            if (!supported) { btn.style.display = 'none'; return; }
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                // 移动端抽屉/菜单顺手收起
+                try {
+                    const sp = $('sidePanel');
+                    if (sp && sp.classList.contains('open')) {
+                        sp.classList.remove('open');
+                        const ov = $('sideOverlay');
+                        if (ov) ov.classList.remove('show');
+                    }
+                    const more = $('navMoreMenu');
+                    if (more) more.classList.remove('open');
+                    if (document.body.classList.contains('dz-sidebar-open')) {
+                        document.body.classList.remove('dz-sidebar-open');
+                        document.body.classList.add('dz-sidebar-collapsed');
+                    }
+                } catch (_) {}
+                toggleFullscreen();
+            });
+        });
+        ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach((ev) => {
+            document.addEventListener(ev, syncFsLabels);
+        });
+        syncFsLabels();
+    }
+
+    // ============================================================
+    //  生命周期守卫：切后台先落盘（App 被系统杀掉也能保住进度）
+    // ============================================================
+    function initLifecycleGuard() {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                try { if (typeof window.autoSaveAll === 'function') window.autoSaveAll('hide'); } catch (_) {}
+            }
+            // 回到前台时通知其他模块（挂机 / 音频可据此恢复）
+            try { window.dispatchEvent(new Event('dz-visibility')); } catch (_) {}
+        });
+        window.addEventListener('offline', () => toast('已断网：AI 回复会失败，可先整理本地存档'));
+        window.addEventListener('online', () => toast('网络已恢复'));
+    }
+
     let _booted = false;
     function boot() {
         if (_booted) return;
         _booted = true;
+        applyEnvClasses();
         initBackGuard();
         bindDiag();
+        initLiteToggle();
+        initFullscreen();
+        initLifecycleGuard();
     }
 
     if (document.readyState === 'loading') {
@@ -267,5 +397,5 @@
         boot();
     }
 
-    window.DZShell = { openDiag: openDiag };
+    window.DZShell = { openDiag: openDiag, toggleFullscreen: toggleFullscreen };
 })();

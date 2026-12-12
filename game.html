@@ -4,6 +4,37 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>代号：ZDay</title>
+    <meta name="theme-color" content="#d9c494">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="ZDay">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+    <script>
+      /* 启动前环境判定：低配 / WebView 自动进入极速模式，?safe=1 可强制开启；避免首帧就渲染重滤镜 */
+      (function () {
+        try {
+          var root = document.documentElement;
+          var search = location.search || '';
+          var safe = /[?&](safe|lite)=1(&|$)/.test(search);
+          var saved = false;
+          var optedOut = false;
+          try { saved = localStorage.getItem('dz_lite') === '1'; optedOut = localStorage.getItem('dz_lite_off') === '1'; } catch (e) {}
+          var ua = navigator.userAgent || '';
+          var webview = /; wv\)/i.test(ua);
+          var mem = Number(navigator.deviceMemory || 0);
+          var cores = Number(navigator.hardwareConcurrency || 0);
+          var low = webview || (mem > 0 && mem <= 2) || (cores > 0 && cores <= 2);
+          var lite = safe || saved || (low && !optedOut);
+          if (safe) { try { localStorage.setItem('dz_lite', '1'); localStorage.removeItem('dz_lite_off'); } catch (e) {} }
+          window.DZ_BOOT = { safe: safe, lite: lite, low: low, webview: webview, mem: mem || 0, cores: cores || 0 };
+          if (lite) root.classList.add('dz-lite');
+          if (low) root.classList.add('dz-lowfx');
+        } catch (e) {}
+      })();
+    </script>
     <script>
       /* 早期错误采集：任何业务脚本执行前的报错都记录，供“运行诊断”面板查看 */
       window.__dzErrors = window.__dzErrors || [];
@@ -140,6 +171,38 @@
         to   { opacity:1; transform: translateY(0); }
       }
       #dzLoading .ld-note p { animation: none; }
+      /* ======== 加载卡住救援（借鉴同类产品：常驻“一直停在这里？”帮助） ======== */
+      #dzLoading .ld-rescue {
+        margin: 20px auto 0; max-width: 460px; padding: 12px 16px;
+        background: rgba(255, 249, 232, .82);
+        border: 1.5px dashed #6a4b20; border-radius: 6px;
+        color: #3a240b; font-size: .78rem; line-height: 1.7; text-align: left;
+      }
+      #dzLoading .ld-rescue[hidden] { display: none; }
+      #dzLoading .ld-rescue strong { display: block; margin-bottom: 6px; font-size: .82rem; }
+      #dzLoading .ld-rescue-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+      #dzLoading .ld-rescue-actions button {
+        appearance: none; cursor: pointer;
+        padding: 7px 12px; font: inherit; font-size: .76rem; font-weight: 700;
+        color: #2a1d0a; background: #e9d5a1;
+        border: 1.6px solid #3e2a0d; border-radius: 4px;
+        box-shadow: 2px 2px 0 rgba(40,25,8,.22);
+      }
+      #dzLoading .ld-rescue-actions button:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 rgba(40,25,8,.22); }
+      #dzLoading .ld-rescue-hint { margin: 0; font-size: .7rem; color: #5a3c12; opacity: .9; }
+      /* 小屏 / 横屏时救援面板可滚动，避免被裁切 */
+      #dzLoading { overflow-y: auto; }
+      #dzLoading .ld-inner { margin: auto 0; }
+      /* ======== 极速模式：首帧即关闭重纹理/重滤镜，降低低端 App 崩溃概率 ======== */
+      html.dz-lite #dzLoading::before { display: none; }
+      html.dz-lite #dzLoading,
+      html.dz-lite #dzLoading .ld-title,
+      html.dz-lite #dzLoading .ld-sub,
+      html.dz-lite #dzLoading .ld-note,
+      html.dz-lite #dzLoading .ld-barBox,
+      html.dz-lite #dzLoading .ld-barFill,
+      html.dz-lite #dzLoading .ld-tape { filter: none !important; }
+      html.dz-lite #dzLoading .ld-tape { display: none; }
     </style>
 </head>
 <body>
@@ -207,8 +270,82 @@
         </div>
 
         <div class="ld-tip">首 次 进 入 若 加 载 较 慢 ， 是 正 在 预 备 BGM 与 音 效 · 请 稍 候</div>
+
+        <div class="ld-rescue" id="ldRescue" hidden>
+          <strong>一直停在这里？</strong>
+          <div>低配手机 / WebView 首屏较慢时，可切到极速模式再试一次（会关闭手绘滤镜和纹理）。</div>
+          <div class="ld-rescue-actions">
+            <button type="button" id="ldRescueSafe">⚡ 极速模式重载</button>
+            <button type="button" id="ldRescueReload">🔄 重新加载</button>
+            <button type="button" id="ldRescueClear">🧹 清理缓存并重载</button>
+          </div>
+          <p class="ld-rescue-hint">若在微信 / QQ 里打开，请点右上角「在浏览器打开」；也可安装到桌面后离线进入。</p>
+        </div>
+        <noscript><p class="ld-tip">当前浏览器禁用了 JavaScript，请允许运行脚本后再打开。</p></noscript>
       </div>
     </div>
+
+    <script>
+      /* 加载救援：8 秒仍未进入 or 首屏脚本连续报错时，给出可操作的兜底入口 */
+      (function () {
+        var root = document.getElementById('dzLoading');
+        var box = document.getElementById('ldRescue');
+        if (!root || !box) return;
+        var shown = false;
+
+        function show() {
+          var el = document.getElementById('dzLoading');
+          if (shown || !el || el.classList.contains('hide')) return;
+          shown = true;
+          box.hidden = false;
+        }
+        var timer = setTimeout(show, 8000);
+
+        function bind(id, fn) {
+          var el = document.getElementById(id);
+          if (el) el.addEventListener('click', function (e) { e.preventDefault(); fn(); });
+        }
+        bind('ldRescueReload', function () { try { location.reload(); } catch (e) { location.href = location.href; } });
+        bind('ldRescueSafe', function () {
+          try {
+            var u = new URL(location.href);
+            u.searchParams.set('safe', '1');
+            location.replace(u.toString());
+          } catch (e) { location.href = 'game.html?safe=1'; }
+        });
+        bind('ldRescueClear', function () {
+          try { localStorage.setItem('dz_lite', '1'); localStorage.removeItem('dz_lite_off'); } catch (e) {}
+          var go = function () { try { location.reload(); } catch (e) {} };
+          try {
+            if (window.caches && caches.keys) {
+              caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return k.indexOf('dz-') === 0 ? caches.delete(k) : null; }));
+              }).then(go, go);
+              return;
+            }
+          } catch (e) {}
+          go();
+        });
+
+        // 加载屏成功关闭后不再弹救援
+        try {
+          if (window.MutationObserver) {
+            new MutationObserver(function () {
+              if (!document.getElementById('dzLoading') || root.classList.contains('hide')) clearTimeout(timer);
+            }).observe(root, { attributes: true, attributeFilter: ['class'] });
+          }
+        } catch (e) {}
+
+        // 首屏 10 秒内连续报错 ≥3 次，提前暴露救援面板
+        var ticks = 0;
+        var iv = setInterval(function () {
+          ticks++;
+          var n = (window.__dzErrors && window.__dzErrors.length) || 0;
+          if (ticks > 20) { clearInterval(iv); return; }
+          if (n >= 3) { show(); clearInterval(iv); }
+        }, 500);
+      })();
+    </script>
 
     <div class="app-container">
         <!-- ===== DZ 侧边导航：PC 常驻侧边栏 / 移动端抽屉（镜像按钮，委托触发原按钮） ===== -->
@@ -248,6 +385,8 @@
                     <button class="dz-side-btn" data-mirror="btnTheme">🌓 主题</button>
                     <button class="dz-side-btn" data-mirror="btnSfx">🔔 音效</button>
                     <button class="dz-side-btn" data-mirror="btnBgm">🎵 音乐</button>
+                    <button class="dz-side-btn" id="dzBtnInstall" title="安装到桌面 / 离线启动">📲 安装 App</button>
+                    <button class="dz-side-btn" id="dzBtnFullscreen" title="全屏沉浸，隐藏浏览器地址栏">⛶ 全屏</button>
                     <button class="dz-side-btn" id="dzBtnDiagnostics" title="运行诊断：环境 / 存储 / 存档槽 / 报错">🩺 诊断</button>
                 </div>
             </div>
@@ -300,6 +439,10 @@
                             </div>
                             <div class="nav-menu-row">
                                 <button class="btn-header" id="btnDiagnostics" title="运行诊断：环境 / 存储 / 存档槽 / 报错">诊断</button>
+                                <button class="btn-header" id="btnFullscreen" title="全屏沉浸">全屏</button>
+                            </div>
+                            <div class="nav-menu-row">
+                                <button class="btn-header" id="btnInstall" title="安装到桌面 / 离线启动">安装 App</button>
                             </div>
                         </div>
                         <div class="nav-menu-section">
@@ -685,6 +828,7 @@
             <label>流式输出</label>
             <p class="field-hint">开启后AI回复逐字流式显示</p>
             <select id="streamToggle"><option value="1" selected>开启流式</option><option value="0">关闭流式</option></select>
+            <label class="dz-switch-row"><input type="checkbox" id="setLiteMode"><span class="dz-switch-body"><strong>极速模式（低配 / 防闪退）</strong><small>关闭手绘纹理、SVG 滤镜与大部分装饰动效，明显降低内存和 GPU 占用；App / 低端机建议开启。</small></span></label>
         </div>
         <div class="setting-group">
             <h4>AI 功能</h4>
@@ -806,6 +950,16 @@
             <p class="field-hint">第一次进入游戏会自动播放新手教程。如需回顾，点击下方按钮重新查看。</p>
             <div class="btn-row">
                 <button type="button" class="btn-modal" id="btnShowTutorial" style="font-size:0.7rem;">📖 重新查看新手教程</button>
+            </div>
+        </div>
+        <div class="setting-group">
+            <h4>安装与更新</h4>
+            <p class="field-hint">安装到桌面后可像 App 一样独立全屏启动，核心页面会缓存到本机，二次打开更快；AI 对话仍需联网。</p>
+            <div id="dzInstallStatus" class="field-hint" style="margin:4px 0 6px;">检测中…</div>
+            <div class="btn-row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;">
+                <button type="button" class="btn-modal" id="btnInstallSettings" style="font-size:0.7rem;">📲 安装到桌面</button>
+                <button type="button" class="btn-modal" id="btnCheckUpdate" style="font-size:0.7rem;">🔄 检查更新</button>
+                <button type="button" class="btn-modal" id="btnClearAppCache" style="font-size:0.7rem;">🧹 清理离线缓存</button>
             </div>
         </div>
         <div class="setting-group">
@@ -1117,5 +1271,7 @@
     <script src="js/dz_features.js"></script>
     <!-- 7. app_shell.js：安卓返回键守卫 + 运行诊断面板（依赖 main.js 暴露的 gsv/tst 等可选钩子） -->
     <script src="js/app_shell.js"></script>
+    <!-- 8. app_install.js：安装到桌面 / Service Worker 离线缓存 / 版本更新（无强依赖） -->
+    <script src="js/app_install.js"></script>
 </body>
 </html>

@@ -228,7 +228,9 @@ function _bgmPreload(file) {
             delete BGM._preloadCache[oldest];
         }
         const a = new Audio();
-        a.preload = 'auto';
+        // 移动端只取元数据，避免预加载缓存把音频整段载入内存
+        const _e = window.DZ_ENV || {};
+        a.preload = (_e.mobile || _e.webview || _e.lowfx) ? 'metadata' : 'auto';
         a.src = 'BGM/' + encodeURIComponent(file);
         a.volume = 0;
         try { a.load(); } catch(e) {}
@@ -239,7 +241,7 @@ function _bgmPreload(file) {
 function bgmInit() {
     if (BGM.audio) return;
     BGM.audio = new Audio();
-    BGM.audio.preload = 'auto';
+    BGM.audio.preload = (window.DZ_ENV && (window.DZ_ENV.mobile || window.DZ_ENV.webview || window.DZ_ENV.lowfx)) ? 'metadata' : 'auto';
     BGM.audio.loop = false;
     BGM.audio.volume = BGM.volume;
     BGM.audio.crossOrigin = 'anonymous';
@@ -262,12 +264,22 @@ function bgmInit() {
     BGM.audio.addEventListener('canplaythrough', () => {
         if (BGM.audio) BGM.audio.volume = BGM.volume;
     });
-    // 启动时预加载所有分类的第一首（非阻塞，后台进行）
+    // 启动时预加载：桌面端预热各分类首曲；移动端只预热当前分类，避免一次拉 12 首造成内存/网络抖动
+    const _env = window.DZ_ENV || {};
+    const _mobileLike = !!(_env.mobile || _env.webview || _env.android || _env.lowfx);
+    if (_mobileLike) BGM._preloadLimit = 3;
     setTimeout(() => {
+        if (_mobileLike) {
+            const cur = BGM._currentCategory || 'title';
+            const list = BGM.tracks[cur] || [];
+            if (list[0]) _bgmPreload(list[0]);
+            if (BGM._currentFile && list.indexOf(BGM._currentFile) < 0) _bgmPreload(BGM._currentFile);
+            return;
+        }
         Object.values(BGM.tracks).forEach(list => {
             if (list && list[0]) _bgmPreload(list[0]);
         });
-    }, 800);
+    }, _mobileLike ? 2200 : 800);
 }
 
 function bgmPlay(file) {

@@ -511,7 +511,7 @@
             // 无需额外处理编码或子路径
 
             let hist = [], busy = false, _equipBusy = false, ctrl = null, undo = null, theme = 'light', chr, sta, clk, sbx, sideMode = 'profile';
-            const hasHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+            const hasHover = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
             const isMobile = () => !hasHover || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 480;
             window.isMobile = isMobile;
             // ===== 运行环境探测：App / WebView 降级、长局上限等共用 =====

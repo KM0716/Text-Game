@@ -5750,3 +5750,74 @@ body.dz-lowfx .typing-target.dz-typing::after { animation: none; opacity: 0.7; }
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .dz-diag-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 10px; }
+
+/* ============================================================
+   21. 极速模式（低配 / WebView 防闪退）
+   ------------------------------------------------------------
+   关闭 SVG 手绘滤镜与大部分装饰动效，显著降低 GPU / 内存占用。
+   由 html.dz-lite 触发，设置面板可切换，?safe=1 可强制开启。
+   ============================================================ */
+html.dz-lite *,
+html.dz-lite *::before,
+html.dz-lite *::after {
+    filter: none !important;
+    -webkit-filter: none !important;
+}
+html.dz-lite * {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.06s !important;
+}
+html.dz-lite #dzLoading::before,
+html.dz-lite .app-container::before,
+html.dz-lite .chat-area::before { display: none !important; }
+html.dz-lite .dz-nav-overlay,
+html.dz-lite #sideOverlay { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* ============================================================
+   22. 安装 App / 离线缓存面板
+   ============================================================ */
+.dz-install-overlay { z-index: 12100; }
+.dz-install-panel { max-width: 560px; width: min(94vw, 560px); }
+.dz-install-status {
+    margin: 6px 0 10px;
+    padding: 8px 11px;
+    font-size: 0.76rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    background: var(--bg-paper-alt);
+    border: 1.4px solid var(--border-light);
+    border-radius: 6px;
+}
+.dz-install-steps ol {
+    margin: 0;
+    padding-left: 1.3em;
+    font-size: 0.76rem;
+    line-height: 1.8;
+    color: var(--ink-light);
+}
+.dz-install-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.dz-install-actions .btn-modal { flex: 1 1 auto; min-width: 110px; }
+.dz-install-apk {
+    display: block;
+    margin-top: 4px;
+    text-decoration: none;
+    text-align: center;
+}
+.dz-install-note {
+    margin: 10px 0 0;
+    font-size: 0.68rem;
+    line-height: 1.6;
+    color: var(--text-muted);
+}
+#dzInstallStatus { font-weight: 600; color: var(--accent); }
+@media (max-width: 480px) {
+    .dz-install-panel { padding: 18px 16px 20px; }
+    .dz-install-actions .btn-modal { flex: 1 1 100%; }
+}
